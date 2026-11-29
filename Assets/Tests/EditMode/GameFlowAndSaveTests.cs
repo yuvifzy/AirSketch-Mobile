@@ -191,6 +191,33 @@ namespace AirSketch.Tests.EditMode
             Assert.That(flow.CurrentCity, Is.SameAs(cityBefore));
             Assert.That(flow.ReferenceMetrics, Is.SameAs(refsBefore));
         }
+
+        [Test]
+        public void GameFlow_RetryAndNextLevel_WorkCleanlyWithoutStaleState()
+        {
+            var svc = new SaveService(_tempDir);
+            var flow = new GameFlow(svc);
+
+            flow.SelectLevel(1, useArMode: false);
+            flow.StartPlanning();
+            flow.StartSimulation(new IReadOnlyList<Vec2>[] { flow.ReferenceMetrics[0].Path });
+            flow.RunSimulationToCompletion();
+            Assert.That(flow.State, Is.EqualTo(GameState.Results));
+
+            // Retry same level
+            flow.RetryLevel();
+            Assert.That(flow.State, Is.EqualTo(GameState.Planning));
+            flow.StartSimulation(new IReadOnlyList<Vec2>[] { flow.ReferenceMetrics[0].Path });
+            flow.RunSimulationToCompletion();
+            Assert.That(flow.State, Is.EqualTo(GameState.Results));
+
+            // Advance to unlocked Level 2
+            flow.SelectLevel(2, useArMode: false);
+            Assert.That(flow.State, Is.EqualTo(GameState.Briefing));
+            flow.StartPlanning();
+            Assert.That(flow.State, Is.EqualTo(GameState.Planning));
+            Assert.That(flow.SelectedLevel.Id, Is.EqualTo(2));
+        }
     }
 }
 #endif
