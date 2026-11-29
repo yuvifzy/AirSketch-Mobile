@@ -168,6 +168,13 @@ namespace AirSketch.App
             TransitionTo(GameState.Planning);
         }
 
+        public void ReturnToBriefing()
+        {
+            if (State != GameState.Planning)
+                throw new InvalidOperationException($"Cannot return to briefing from state {State}.");
+            TransitionTo(GameState.Briefing);
+        }
+
         public void ReturnToMenu()
         {
             TransitionTo(GameState.Menu);
@@ -182,6 +189,9 @@ namespace AirSketch.App
         {
             GameState prev = State;
             State = next;
+#if UNITY_5_3_OR_NEWER
+            UnityEngine.Debug.Log($"[GameFlow] {prev} -> {next}");
+#endif
             OnStateChanged?.Invoke(prev, next);
         }
     }

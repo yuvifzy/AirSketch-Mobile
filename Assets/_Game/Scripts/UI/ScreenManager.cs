@@ -52,6 +52,7 @@ namespace AirSketch.UI
                     _screenRoots[i].SetActive(i == target);
             }
 
+            Debug.Log($"[ScreenManager] Showing screen: {id} (GameState={GameFlow?.State})");
             OnScreenShown?.Invoke(id);
         }
 
