@@ -6,23 +6,27 @@ using AirSketch.Sim.Pathing;
 using AirSketch.Sim.Scoring;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
 
 namespace AirSketch.View
 {
     /// <summary>
     /// Handles finger/mouse path drawing via Input System <see cref="Pointer"/> and
-    /// <see cref="IPointerToMap"/>, incremental <see cref="LineRenderer"/>, RDP simplification,
-    /// Undo/Clear, and pooled <see cref="LiveFeedback"/> warning markers.
+    /// <see cref="IPointerToMap"/>, per-segment vertex-coloured ribbon meshes,
+    /// RDP simplification (0.5 cell), Undo/Clear, and pooled <see cref="LiveFeedback"/> warning markers.
+    /// Zero per-frame allocations.
     /// </summary>
     public sealed class PathDrawingController : MonoBehaviour
     {
         public const float SampleStepCells = 0.15f;
         private const int MarkerPoolSize = 24;
-        private const float LineY = 0.12f;
+        private const float RibbonY = 0.12f;
+        private const float RibbonHalfWidth = 0.18f;
 
-        private static readonly Color EfficientColor = new Color32(46, 212, 122, 255);
-        private static readonly Color CostlyColor    = new Color32(255, 176, 32, 255);
-        private static readonly Color FailingColor   = new Color32(255, 77, 77, 255);
+        private static readonly Color32 EfficientColor = new Color32(46, 212, 122, 255);  // #2ED47A
+        private static readonly Color32 CostlyColor    = new Color32(255, 176, 32, 255);  // #FFB020
+        private static readonly Color32 FailingColor   = new Color32(255, 77, 77, 255);   // #FF4D4D
+        private static readonly Color32 ZoneEdgeColor  = new Color32(255, 120, 40, 255);  // orange-red
 
         private CityData _city;
         private HazardGrid _grid;
@@ -35,15 +39,22 @@ namespace AirSketch.View
         private List<Vec2>[] _paths;
         private List<Vec2>[] _previousPaths;
         private bool[] _pathValid;
-        private LineRenderer[] _lines;
-        private Vector3[] _lineBuffer = new Vector3[512];
-        private LiveFeedback _feedback;
+        private float[] _batteryRemaining;
 
+        private Mesh[] _ribbonMeshes;
+        private GameObject[] _ribbonObjects;
+        private Material _ribbonMat;
+        private readonly List<Vector3> _verts = new List<Vector3>(1024);
+        private readonly List<Color32> _colors = new List<Color32>(1024);
+        private readonly List<int> _indices = new List<int>(2048);
+
+        private LiveFeedback _feedback;
         private GameObject[] _markerPool;
         private MeshRenderer[] _markerRenderers;
         private Material _collisionMat;
+        private Material _zoneEdgeMat;
         private Material _nearMissMat;
-        private Material _lineMat;
+        private Material _lowBatteryMat;
 
         private bool _isDrawing;
         private bool _inputEnabled = true;
@@ -51,6 +62,8 @@ namespace AirSketch.View
         public int SelectedDroneIndex { get; private set; }
         public int DroneCount => _city != null && _city.Drones != null ? _city.Drones.Count : 0;
         public LiveFeedback CurrentFeedback => _feedback;
+
+        public event Action OnPathsChanged;
 
         public void Initialize(
             CityData city,
@@ -67,33 +80,36 @@ namespace AirSketch.View
             _batteryMargin = batteryMargin;
             _pointerToMap = pointerToMap ?? throw new ArgumentNullException(nameof(pointerToMap));
             _grid = new HazardGrid(city);
-            _feedback = new LiveFeedback(MarkerPoolSize);
+            _feedback = new LiveFeedback(MarkerPoolSize, 256);
 
             int n = DroneCount;
             _paths = new List<Vec2>[n];
             _previousPaths = new List<Vec2>[n];
             _pathValid = new bool[n];
+            _batteryRemaining = new float[n];
 
-            CleanupLines();
-            _lines = new LineRenderer[n];
-            _lineMat = CreateUnlitColorMaterial(Color.white);
+            CleanupRibbons();
+            _ribbonMeshes = new Mesh[n];
+            _ribbonObjects = new GameObject[n];
+            _ribbonMat = CityMeshBuilder.CreateVertexColorMaterial();
 
             for (int i = 0; i < n; i++)
             {
                 _paths[i] = new List<Vec2>(128);
                 _previousPaths[i] = new List<Vec2>(128);
+                _batteryRemaining[i] = 1f;
 
-                var go = new GameObject($"DronePath_{i}");
+                var go = new GameObject($"DronePathRibbon_{i}");
                 go.transform.SetParent(transform, false);
-                var lr = go.AddComponent<LineRenderer>();
-                lr.useWorldSpace = false;
-                lr.startWidth = 0.35f;
-                lr.endWidth = 0.35f;
-                lr.numCapVertices = 4;
-                lr.numCornerVertices = 4;
-                lr.sharedMaterial = _lineMat;
-                lr.positionCount = 0;
-                _lines[i] = lr;
+                var mf = go.AddComponent<MeshFilter>();
+                var mr = go.AddComponent<MeshRenderer>();
+                var mesh = new Mesh { name = $"PathRibbon_{i}", indexFormat = IndexFormat.UInt32 };
+                mesh.MarkDynamic();
+                mf.sharedMesh = mesh;
+                mr.sharedMaterial = _ribbonMat;
+
+                _ribbonObjects[i] = go;
+                _ribbonMeshes[i] = mesh;
             }
 
             EnsureMarkerPool();
@@ -101,6 +117,14 @@ namespace AirSketch.View
             SelectedDroneIndex = 0;
             _isDrawing = false;
             _inputEnabled = true;
+            OnPathsChanged?.Invoke();
+        }
+
+        public float GetBatteryRemaining(int droneIndex)
+        {
+            if (_batteryRemaining == null || droneIndex < 0 || droneIndex >= _batteryRemaining.Length)
+                return 1f;
+            return _batteryRemaining[droneIndex];
         }
 
         public void SetInputEnabled(bool enabled)
@@ -115,6 +139,7 @@ namespace AirSketch.View
             SelectedDroneIndex = index;
             _isDrawing = false;
             EvaluateSelectedFeedback();
+            OnPathsChanged?.Invoke();
         }
 
         public void Undo()
@@ -125,8 +150,9 @@ namespace AirSketch.View
             _paths[idx].AddRange(_previousPaths[idx]);
             _previousPaths[idx].Clear();
             ValidatePath(idx);
-            SyncLineRenderer(idx);
             EvaluateSelectedFeedback();
+            RebuildRibbon(idx);
+            OnPathsChanged?.Invoke();
         }
 
         public void ClearSelected()
@@ -137,9 +163,11 @@ namespace AirSketch.View
             _previousPaths[idx].AddRange(_paths[idx]);
             _paths[idx].Clear();
             _pathValid[idx] = false;
-            SyncLineRenderer(idx);
+            _batteryRemaining[idx] = 1f;
             _feedback.Clear();
+            RebuildRibbon(idx);
             HideAllMarkers();
+            OnPathsChanged?.Invoke();
         }
 
         public bool AreAllPathsValid()
@@ -178,8 +206,10 @@ namespace AirSketch.View
                         _paths[SelectedDroneIndex].Clear();
                         _paths[SelectedDroneIndex].Add(pt);
                         _pathValid[SelectedDroneIndex] = false;
+                        _batteryRemaining[SelectedDroneIndex] = 1f;
                         _isDrawing = true;
-                        SyncLineRenderer(SelectedDroneIndex);
+                        RebuildRibbon(SelectedDroneIndex);
+                        OnPathsChanged?.Invoke();
                     }
                 }
             }
@@ -192,8 +222,9 @@ namespace AirSketch.View
                     if (Vec2.Distance(pt, last) > SampleStepCells)
                     {
                         stroke.Add(pt);
-                        SyncLineRenderer(SelectedDroneIndex);
                         EvaluateSelectedFeedback();
+                        RebuildRibbon(SelectedDroneIndex);
+                        OnPathsChanged?.Invoke();
                     }
                 }
             }
@@ -210,8 +241,9 @@ namespace AirSketch.View
                 }
 
                 ValidatePath(SelectedDroneIndex);
-                SyncLineRenderer(SelectedDroneIndex);
                 EvaluateSelectedFeedback();
+                RebuildRibbon(SelectedDroneIndex);
+                OnPathsChanged?.Invoke();
             }
         }
 
@@ -245,14 +277,7 @@ namespace AirSketch.View
                 _batteryMargin * refE,
                 refE);
 
-            Color lineCol = _feedback.Band switch
-            {
-                LivePathBand.Failing => FailingColor,
-                LivePathBand.Costly => CostlyColor,
-                _ => EfficientColor
-            };
-            _lines[idx].startColor = lineCol;
-            _lines[idx].endColor = lineCol;
+            _batteryRemaining[idx] = _feedback.BatteryRemainingFraction;
 
             IReadOnlyList<WarningPoint> warnings = _feedback.Warnings;
             int count = warnings.Count < MarkerPoolSize ? warnings.Count : MarkerPoolSize;
@@ -260,33 +285,71 @@ namespace AirSketch.View
             {
                 WarningPoint w = warnings[i];
                 _markerPool[i].SetActive(true);
-                _markerPool[i].transform.localPosition = new Vector3(w.Position.X, 0.25f, w.Position.Y);
-                _markerRenderers[i].sharedMaterial = w.Kind == WarningKind.Collision ? _collisionMat : _nearMissMat;
+                _markerPool[i].transform.localPosition = new Vector3(w.Position.X, 0.28f, w.Position.Y);
+                _markerRenderers[i].sharedMaterial = w.Kind switch
+                {
+                    WarningKind.Collision => _collisionMat,
+                    WarningKind.ZoneEdge => _zoneEdgeMat,
+                    WarningKind.LowBattery => _lowBatteryMat,
+                    _ => _nearMissMat
+                };
             }
 
             for (int i = count; i < MarkerPoolSize; i++)
                 _markerPool[i].SetActive(false);
         }
 
-        private void SyncLineRenderer(int idx)
+        private void RebuildRibbon(int idx)
         {
+            Mesh mesh = _ribbonMeshes[idx];
             List<Vec2> stroke = _paths[idx];
-            LineRenderer lr = _lines[idx];
-            int count = stroke.Count;
-            if (count == 0)
-            {
-                lr.positionCount = 0;
+            mesh.Clear();
+
+            if (stroke.Count < 2)
                 return;
+
+            _verts.Clear();
+            _colors.Clear();
+            _indices.Clear();
+
+            IReadOnlyList<LivePathBand> bands = _feedback != null ? _feedback.SegmentBands : null;
+            int segCount = stroke.Count - 1;
+
+            for (int i = 0; i < segCount; i++)
+            {
+                Vec2 a = stroke[i];
+                Vec2 b = stroke[i + 1];
+                Vec2 d = b - a;
+                float len = d.Length;
+                if (len < 1e-6f) continue;
+
+                Vec2 perp = new Vec2(-d.Y / len, d.X / len) * RibbonHalfWidth;
+                LivePathBand band = (bands != null && i < bands.Count) ? bands[i] : LivePathBand.Efficient;
+                Color32 col = band switch
+                {
+                    LivePathBand.Failing => FailingColor,
+                    LivePathBand.Costly => CostlyColor,
+                    _ => EfficientColor
+                };
+
+                int v = _verts.Count;
+                _verts.Add(new Vector3(a.X - perp.X, RibbonY, a.Y - perp.Y));
+                _verts.Add(new Vector3(a.X + perp.X, RibbonY, a.Y + perp.Y));
+                _verts.Add(new Vector3(b.X + perp.X, RibbonY, b.Y + perp.Y));
+                _verts.Add(new Vector3(b.X - perp.X, RibbonY, b.Y - perp.Y));
+
+                _colors.Add(col);
+                _colors.Add(col);
+                _colors.Add(col);
+                _colors.Add(col);
+
+                _indices.Add(v); _indices.Add(v + 1); _indices.Add(v + 2);
+                _indices.Add(v); _indices.Add(v + 2); _indices.Add(v + 3);
             }
 
-            if (_lineBuffer.Length < count)
-                _lineBuffer = new Vector3[count * 2];
-
-            for (int i = 0; i < count; i++)
-                _lineBuffer[i] = new Vector3(stroke[i].X, LineY, stroke[i].Y);
-
-            lr.positionCount = count;
-            lr.SetPositions(_lineBuffer);
+            mesh.SetVertices(_verts);
+            mesh.SetColors(_colors);
+            mesh.SetTriangles(_indices, 0);
         }
 
         private void EnsureMarkerPool()
@@ -294,7 +357,9 @@ namespace AirSketch.View
             if (_markerPool != null) return;
 
             _collisionMat = CreateUnlitColorMaterial(FailingColor);
+            _zoneEdgeMat = CreateUnlitColorMaterial(ZoneEdgeColor);
             _nearMissMat = CreateUnlitColorMaterial(CostlyColor);
+            _lowBatteryMat = CreateUnlitColorMaterial(new Color32(59, 108, 255, 255));
             _markerPool = new GameObject[MarkerPoolSize];
             _markerRenderers = new MeshRenderer[MarkerPoolSize];
 
@@ -318,14 +383,23 @@ namespace AirSketch.View
                 _markerPool[i].SetActive(false);
         }
 
-        private void CleanupLines()
+        private void CleanupRibbons()
         {
-            if (_lines == null) return;
-            for (int i = 0; i < _lines.Length; i++)
+            if (_ribbonMeshes != null)
             {
-                if (_lines[i] != null) Destroy(_lines[i].gameObject);
+                for (int i = 0; i < _ribbonMeshes.Length; i++)
+                {
+                    if (_ribbonMeshes[i] != null) Destroy(_ribbonMeshes[i]);
+                }
             }
-            if (_lineMat != null) Destroy(_lineMat);
+            if (_ribbonObjects != null)
+            {
+                for (int i = 0; i < _ribbonObjects.Length; i++)
+                {
+                    if (_ribbonObjects[i] != null) Destroy(_ribbonObjects[i]);
+                }
+            }
+            if (_ribbonMat != null) Destroy(_ribbonMat);
         }
 
         private static Material CreateUnlitColorMaterial(Color color)
@@ -341,9 +415,11 @@ namespace AirSketch.View
 
         private void OnDestroy()
         {
-            CleanupLines();
+            CleanupRibbons();
             if (_collisionMat != null) Destroy(_collisionMat);
+            if (_zoneEdgeMat != null) Destroy(_zoneEdgeMat);
             if (_nearMissMat != null) Destroy(_nearMissMat);
+            if (_lowBatteryMat != null) Destroy(_lowBatteryMat);
         }
     }
 }
