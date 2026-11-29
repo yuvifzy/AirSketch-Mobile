@@ -228,9 +228,17 @@ namespace AirSketch.UI.Screens
                 if (steps == 0) continue;
                 for (int s = 0; s <= steps; s++)
                 {
-                    int x = Mathf.Clamp(Mathf.RoundToInt(Mathf.Lerp(x0, x1, (float)s / steps)), 0, size - 1);
-                    int y = Mathf.Clamp(Mathf.RoundToInt(Mathf.Lerp(y0, y1, (float)s / steps)), 0, size - 1);
-                    px[y * size + x] = col;
+                    int cx = Mathf.RoundToInt(Mathf.Lerp(x0, x1, (float)s / steps));
+                    int cy = Mathf.RoundToInt(Mathf.Lerp(y0, y1, (float)s / steps));
+                    for (int dy = 0; dy <= 1; dy++)
+                    {
+                        for (int dx = 0; dx <= 1; dx++)
+                        {
+                            int x = Mathf.Clamp(cx + dx, 0, size - 1);
+                            int y = Mathf.Clamp(cy + dy, 0, size - 1);
+                            px[y * size + x] = col;
+                        }
+                    }
                 }
             }
         }

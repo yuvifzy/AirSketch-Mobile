@@ -31,6 +31,7 @@ namespace AirSketch.UI.Screens
         [SerializeField] private BrutalButton _retryButton;
         [SerializeField] private BrutalButton _nextButton;
         [SerializeField] private BrutalButton _compareButton;
+        [SerializeField] private BrutalButton _homeButton;
 
         private TweenTimer[] _starTweens;
         private float[] _starDelays;
@@ -47,7 +48,8 @@ namespace AirSketch.UI.Screens
             TMP_Text hintLabel,
             BrutalButton retryButton,
             BrutalButton nextButton,
-            BrutalButton compareButton)
+            BrutalButton compareButton,
+            BrutalButton homeButton)
         {
             _manager = manager;
             _efficiencyLabel = efficiencyLabel;
@@ -59,6 +61,7 @@ namespace AirSketch.UI.Screens
             _retryButton = retryButton;
             _nextButton = nextButton;
             _compareButton = compareButton;
+            _homeButton = homeButton;
         }
 
         private void Awake()
@@ -71,7 +74,6 @@ namespace AirSketch.UI.Screens
                 _retryButton.OnClicked += () =>
                 {
                     _manager.GameFlow.RetryLevel();
-                    _manager.ShowToast("Retry ready");
                 };
 
             if (_nextButton != null)
@@ -82,6 +84,13 @@ namespace AirSketch.UI.Screens
                 {
                     _manager.GameFlow.OpenCompare();
                     _manager.Show(ScreenId.Compare);
+                };
+
+            if (_homeButton != null)
+                _homeButton.OnClicked += () =>
+                {
+                    _manager.GameFlow.ReturnToMenu();
+                    _manager.Show(ScreenId.Home);
                 };
         }
 
