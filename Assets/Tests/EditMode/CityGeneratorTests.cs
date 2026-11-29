@@ -180,5 +180,32 @@ namespace AirSketch.Tests.EditMode
 
             Assert.Throws<ArgumentException>(() => CityGenerator.Generate(p, seed: 1));
         }
+
+        [Test]
+        public void Generate_MultiDroneCity_ReferenceMetricsUsePrioritisedPaths()
+        {
+            var p = new GenParams(
+                mapSize: new GridPos(60, 60),
+                drones: 3,
+                minRouteLength: 25f,
+                noFlyZones: 3,
+                buildingDensity: 0.30f,
+                windDirection: Vec2.Right,
+                windStrength: 0.25f,
+                archetypeId: CityGenerator.ArchetypeRadialStar);
+            var physics = new PhysicsConfig();
+            var breeze = PhysicsConfig.GetPreset("breeze");
+
+            CityData city = CityGenerator.Generate(p, seed: 42, physics);
+            ReferenceMetrics refs = ReferenceMetrics.Compute(city, physics, breeze, p.SafetyMargin);
+
+            Assert.That(refs.Count, Is.EqualTo(3));
+            for (int d = 0; d < 3; d++)
+            {
+                Assert.That(refs[d].Length, Is.GreaterThanOrEqualTo(p.MinRouteLength));
+                Assert.That(refs[d].Time, Is.GreaterThan(0f));
+                Assert.That(refs[d].Energy, Is.GreaterThan(0f));
+            }
+        }
     }
 }
