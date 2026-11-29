@@ -49,15 +49,24 @@ namespace AirSketch.Sim.Scoring
              + WeightEnergy * nE;
 
         /// <summary>
-        /// Compute Efficiency = 100 × min(1, 1 / Cost_level).
+        /// Rounds an efficiency value to 1 decimal place using MidpointRounding.AwayFromZero
+        /// (e.g. 64.94 -&gt; 64.9, 64.95 -&gt; 65.0, 84.94 -&gt; 84.9, 84.96 -&gt; 85.0).
+        /// Uses <c>double</c> so exact decimal midpoints like 64.95 are not truncated below .95 by float32 representation.
+        /// </summary>
+        public static float RoundEfficiency(double efficiency)
+            => (float)System.Math.Round(efficiency, 1, System.MidpointRounding.AwayFromZero);
+
+        /// <summary>
+        /// Compute Efficiency = round(100 × min(1, 1 / Cost_level), 1).
         /// Returns 0 if any fail condition occurred.
         /// </summary>
         public float Efficiency(float costLevel, bool anyFailure)
         {
             if (anyFailure) return 0f;
             if (costLevel <= 0f) return 100f;
-            float eff = 100f * (1f / costLevel);
-            return eff > 100f ? 100f : eff;
+            double eff = 100.0 / costLevel;
+            if (eff > 100.0) eff = 100.0;
+            return RoundEfficiency(eff);
         }
 
         /// <summary>Returns the star count (0–3) for a given efficiency and failure state.</summary>
