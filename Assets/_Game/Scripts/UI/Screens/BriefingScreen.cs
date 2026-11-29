@@ -24,6 +24,7 @@ namespace AirSketch.UI.Screens
         [SerializeField] private BrutalButton _backButton;
 
         private Texture2D _miniMapTex;
+        private float _lastStartClickTime = -10f;
 
         public void Configure(
             ScreenManager manager,
@@ -49,31 +50,21 @@ namespace AirSketch.UI.Screens
             _backButton = backButton;
         }
 
-        private void Awake()
-        {
-            if (_backButton != null)
-                _backButton.OnClicked += () =>
-                {
-                    _manager.GameFlow.ReturnToMenu();
-                    _manager.Show(ScreenId.LevelSelect);
-                };
-
-            if (_modeArButton != null)
-            {
-                _modeArButton.SetInteractable(false);
-                _modeArButton.OnClicked += () => _manager.ShowToast("AR is unsupported on this device.");
-            }
-
-            if (_mode2DButton != null)
-                _mode2DButton.OnClicked += () => _manager.ShowToast("2D Top-Down mode selected.");
-
-            if (_startButton != null)
-                _startButton.OnClicked += OnStartClicked;
-        }
-
         private void OnEnable()
         {
+            if (_backButton != null) _backButton.OnClicked += OnBackClicked;
+            if (_modeArButton != null) _modeArButton.OnClicked += OnArClicked;
+            if (_mode2DButton != null) _mode2DButton.OnClicked += On2DClicked;
+            if (_startButton != null) _startButton.OnClicked += OnStartClicked;
             Refresh();
+        }
+
+        private void OnDisable()
+        {
+            if (_backButton != null) _backButton.OnClicked -= OnBackClicked;
+            if (_modeArButton != null) _modeArButton.OnClicked -= OnArClicked;
+            if (_mode2DButton != null) _mode2DButton.OnClicked -= On2DClicked;
+            if (_startButton != null) _startButton.OnClicked -= OnStartClicked;
         }
 
         public void Refresh()
@@ -97,6 +88,9 @@ namespace AirSketch.UI.Screens
             if (_modeArButton != null)
                 _modeArButton.SetInteractable(false);
 
+            if (_startButton != null)
+                _startButton.SetInteractable(_manager.GameFlow.State == GameState.Briefing);
+
             if (_miniMapImage != null)
             {
                 GenParams gp = LevelLoader.ToGenParams(def);
@@ -107,8 +101,32 @@ namespace AirSketch.UI.Screens
             }
         }
 
+        private void OnBackClicked()
+        {
+            _manager.GameFlow.ReturnToMenu();
+            _manager.Show(ScreenId.LevelSelect);
+        }
+
+        private void OnArClicked()
+        {
+            _manager.ShowToast("AR is unsupported on this device.");
+        }
+
+        private void On2DClicked()
+        {
+            _manager.ShowToast("2D Top-Down mode selected.");
+        }
+
         private void OnStartClicked()
         {
+            if (_manager == null || _manager.GameFlow == null) return;
+            if (_manager.GameFlow.State != GameState.Briefing) return;
+
+            float now = Time.unscaledTime;
+            if (now - _lastStartClickTime < 0.35f) return;
+            _lastStartClickTime = now;
+
+            if (_startButton != null) _startButton.SetInteractable(false);
             _manager.GameFlow.StartPlanning();
             _manager.ShowToast($"Planning {_manager.GameFlow.SelectedLevel.Name} (2D)", _manager.Theme.Green);
         }
