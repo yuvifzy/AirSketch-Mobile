@@ -8,11 +8,15 @@ namespace AirSketch.Sim.City
 {
     /// <summary>
     /// Procedural city generator (Blueprint §6.1).
-    /// Currently supports the "organic_grid_parks" (Bangalore) archetype.
+    /// Supports Bangalore (organic_grid_parks), Mumbai (peninsula_coast),
+    /// Delhi (radial_axis), and Paris (radial_star).
     /// </summary>
     public static class CityGenerator
     {
         public const string ArchetypeOrganicGridParks = "organic_grid_parks";
+        public const string ArchetypePeninsulaCoast   = "peninsula_coast";
+        public const string ArchetypeRadialAxis       = "radial_axis";
+        public const string ArchetypeRadialStar       = "radial_star";
 
         /// <summary>
         /// Generates a validated, deterministic <see cref="CityData"/> for <paramref name="genParams"/>
@@ -22,7 +26,7 @@ namespace AirSketch.Sim.City
         public static CityData Generate(GenParams genParams, int seed, PhysicsConfig physics = null)
         {
             if (genParams == null) throw new ArgumentNullException(nameof(genParams));
-            if (genParams.ArchetypeId != ArchetypeOrganicGridParks)
+            if (!TryResolveArchetype(genParams.ArchetypeId, out LandmarkOverlay overlay, out float minStep, out float maxStep))
                 throw new ArgumentException($"Unsupported archetype '{genParams.ArchetypeId}'.", nameof(genParams));
 
             if (physics == null)
@@ -34,7 +38,7 @@ namespace AirSketch.Sim.City
             for (int attempt = 0; attempt < retries; attempt++)
             {
                 Rng attemptRng = rootRng.Fork(attempt);
-                CityData candidate = TryGenerateBangalore(genParams, attemptRng);
+                CityData candidate = TryGenerateCity(genParams, overlay, minStep, maxStep, attemptRng);
                 if (candidate != null && ValidateCity(candidate, genParams, physics))
                     return candidate;
             }
@@ -44,19 +48,60 @@ namespace AirSketch.Sim.City
                 $"after {retries} attempts (seed {seed}).");
         }
 
-        private static CityData TryGenerateBangalore(GenParams genParams, Rng rng)
+        private static bool TryResolveArchetype(
+            string archetypeId,
+            out LandmarkOverlay overlay,
+            out float minStreetStep,
+            out float maxStreetStep)
+        {
+            switch (archetypeId)
+            {
+                case ArchetypeOrganicGridParks:
+                    overlay = LandmarkOverlay.Bangalore;
+                    minStreetStep = 7f;
+                    maxStreetStep = 11f;
+                    return true;
+                case ArchetypePeninsulaCoast:
+                    overlay = LandmarkOverlay.Mumbai;
+                    minStreetStep = 6.5f;
+                    maxStreetStep = 9.5f;
+                    return true;
+                case ArchetypeRadialAxis:
+                    overlay = LandmarkOverlay.Delhi;
+                    minStreetStep = 7.5f;
+                    maxStreetStep = 11.5f;
+                    return true;
+                case ArchetypeRadialStar:
+                    overlay = LandmarkOverlay.Paris;
+                    minStreetStep = 7f;
+                    maxStreetStep = 10.5f;
+                    return true;
+                default:
+                    overlay = null;
+                    minStreetStep = 0f;
+                    maxStreetStep = 0f;
+                    return false;
+            }
+        }
+
+        private static CityData TryGenerateCity(
+            GenParams genParams,
+            LandmarkOverlay overlay,
+            float minStreetStep,
+            float maxStreetStep,
+            Rng rng)
         {
             int width = genParams.MapSize.X;
             int height = genParams.MapSize.Y;
             if (width < 12 || height < 12)
                 return null;
 
-            // 1. Street skeleton (organic perturbed grid)
-            List<float> xStreets = BuildStreetLines(2f, width - 2f, rng.Fork(1));
-            List<float> yStreets = BuildStreetLines(2f, height - 2f, rng.Fork(2));
+            // 1. Street skeleton
+            List<float> xStreets = BuildStreetLines(2f, width - 2f, minStreetStep, maxStreetStep, rng.Fork(1));
+            List<float> yStreets = BuildStreetLines(2f, height - 2f, minStreetStep, maxStreetStep, rng.Fork(2));
 
-            // 2. Blocks (filtered by Bangalore landmark overlay)
-            List<RectF> blocks = BuildBlocks(xStreets, yStreets, width, height, LandmarkOverlay.Bangalore);
+            // 2. Blocks (filtered by archetype landmark overlay)
+            List<RectF> blocks = BuildBlocks(xStreets, yStreets, width, height, overlay);
 
             // 3. 1–4 building rects per block according to density
             List<RectF> buildings = PopulateBuildings(blocks, genParams.BuildingDensity, rng.Fork(3));
@@ -90,13 +135,18 @@ namespace AirSketch.Sim.City
                 genParams.WindStrength);
         }
 
-        private static List<float> BuildStreetLines(float start, float end, Rng rng)
+        private static List<float> BuildStreetLines(
+            float start,
+            float end,
+            float minStep,
+            float maxStep,
+            Rng rng)
         {
             var lines = new List<float> { start };
             float pos = start;
-            while (pos < end - 7f)
+            while (pos < end - minStep)
             {
-                float step = rng.NextFloat(7f, 11f);
+                float step = rng.NextFloat(minStep, maxStep);
                 pos += step;
                 if (pos < end - 4f)
                     lines.Add(pos);
