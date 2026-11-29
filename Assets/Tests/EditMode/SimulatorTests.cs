@@ -31,9 +31,9 @@ namespace AirSketch.Tests.EditMode
             var physics = new PhysicsConfig();
             var clear = PhysicsConfig.GetPreset("clear");
             var city = MakeCity(Vec2.Right, clear.WindStrength,
-                new DroneSpec(new Pad(new Vec2(0f, 0f)), new Pad(new Vec2(10f, 0f))));
+                new DroneSpec(new Pad(new Vec2(5f, 5f)), new Pad(new Vec2(15f, 5f))));
 
-            var path = new List<Vec2> { new Vec2(0f, 0f), new Vec2(10f, 0f) };
+            var path = new List<Vec2> { new Vec2(5f, 5f), new Vec2(15f, 5f) };
             var sim = new Simulator(
                 city,
                 new[] { path },
@@ -57,8 +57,8 @@ namespace AirSketch.Tests.EditMode
         {
             var physics = new PhysicsConfig();
             var wind = PhysicsConfig.GetPreset("wind"); // W = 0.50, m_weather = 1.05
-            var path = new List<Vec2> { new Vec2(0f, 0f), new Vec2(12f, 0f) };
-            var drone = new DroneSpec(new Pad(new Vec2(0f, 0f)), new Pad(new Vec2(12f, 0f)));
+            var path = new List<Vec2> { new Vec2(5f, 5f), new Vec2(17f, 5f) };
+            var drone = new DroneSpec(new Pad(new Vec2(5f, 5f)), new Pad(new Vec2(17f, 5f)));
 
             var tailCity = MakeCity(Vec2.Right, wind.WindStrength, drone);
             var headCity = MakeCity(-Vec2.Right, wind.WindStrength, drone);
@@ -90,9 +90,9 @@ namespace AirSketch.Tests.EditMode
             var physics = new PhysicsConfig();
             var clear = PhysicsConfig.GetPreset("clear");
             var city = MakeCity(Vec2.Right, clear.WindStrength,
-                new DroneSpec(new Pad(new Vec2(0f, 0f)), new Pad(new Vec2(20f, 0f))));
+                new DroneSpec(new Pad(new Vec2(5f, 5f)), new Pad(new Vec2(25f, 5f))));
 
-            var path = new List<Vec2> { new Vec2(0f, 0f), new Vec2(20f, 0f) };
+            var path = new List<Vec2> { new Vec2(5f, 5f), new Vec2(25f, 5f) };
             // Needs 20 energy, give only 10
             var sim = new Simulator(city, new[] { path }, new[] { 10f }, new[] { 0f }, physics, clear);
             IReadOnlyList<SimResult> results = sim.RunToCompletion();
@@ -109,8 +109,8 @@ namespace AirSketch.Tests.EditMode
             var physics = new PhysicsConfig();
             var clear = PhysicsConfig.GetPreset("clear");
             var city = MakeCity(Vec2.Right, clear.WindStrength,
-                new DroneSpec(new Pad(new Vec2(0f, 0f)), new Pad(new Vec2(10f, 0f))));
-            var path = new List<Vec2> { new Vec2(0f, 0f), new Vec2(10f, 0f) };
+                new DroneSpec(new Pad(new Vec2(5f, 5f)), new Pad(new Vec2(15f, 5f))));
+            var path = new List<Vec2> { new Vec2(5f, 5f), new Vec2(15f, 5f) };
 
             var simNoDelay = new Simulator(city, new[] { path }, new[] { 100f }, new[] { 0f }, physics, clear);
             var simDelayed = new Simulator(city, new[] { path }, new[] { 100f }, new[] { 3.5f }, physics, clear);
@@ -136,13 +136,13 @@ namespace AirSketch.Tests.EditMode
             var physics = new PhysicsConfig();
             var storm = PhysicsConfig.GetPreset("storm");
             var city = MakeCity(new Vec2(1f, 1f), storm.WindStrength,
-                new DroneSpec(new Pad(new Vec2(0f, 0f)), new Pad(new Vec2(15f, 10f))));
+                new DroneSpec(new Pad(new Vec2(5f, 5f)), new Pad(new Vec2(20f, 15f))));
             var path = new List<Vec2>
             {
-                new Vec2(0f, 0f),
-                new Vec2(8f, 0f),
-                new Vec2(8f, 10f),
-                new Vec2(15f, 10f),
+                new Vec2(5f, 5f),
+                new Vec2(13f, 5f),
+                new Vec2(13f, 15f),
+                new Vec2(20f, 15f),
             };
 
             SimResult r1 = new Simulator(city, new[] { path }, new[] { 200f }, new[] { 1.25f }, physics, storm).RunToCompletion()[0];
@@ -166,11 +166,15 @@ namespace AirSketch.Tests.EditMode
             {
                 int vertices = rng.NextInt(2, 8);
                 var path = new List<Vec2>(vertices);
-                Vec2 cur = new Vec2(5f, 5f);
+                Vec2 cur = new Vec2(5f, 25f);
                 path.Add(cur);
                 for (int v = 1; v < vertices; v++)
                 {
-                    cur += new Vec2(rng.NextFloat(2f, 8f), rng.NextFloat(-5f, 6f));
+                    float nx = cur.X + rng.NextFloat(2f, 6f);
+                    float ny = cur.Y + rng.NextFloat(-4f, 4f);
+                    if (ny < 2f) ny = 2f;
+                    if (ny > 48f) ny = 48f;
+                    cur = new Vec2(nx, ny);
                     path.Add(cur);
                 }
 
@@ -200,8 +204,8 @@ namespace AirSketch.Tests.EditMode
             var physics = new PhysicsConfig();
             var clear = PhysicsConfig.GetPreset("clear");
             var city = MakeCity(Vec2.Right, clear.WindStrength,
-                new DroneSpec(new Pad(new Vec2(0f, 0f)), new Pad(new Vec2(20f, 0f))));
-            var path = new List<Vec2> { new Vec2(0f, 0f), new Vec2(10f, 0f), new Vec2(20f, 5f) };
+                new DroneSpec(new Pad(new Vec2(5f, 5f)), new Pad(new Vec2(25f, 5f))));
+            var path = new List<Vec2> { new Vec2(5f, 5f), new Vec2(15f, 5f), new Vec2(25f, 10f) };
             var sim = new Simulator(city, new[] { path }, new[] { 200f }, new[] { 0f }, physics, clear);
 
             // Warmup JIT
