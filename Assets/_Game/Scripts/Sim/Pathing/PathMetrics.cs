@@ -76,7 +76,7 @@ namespace AirSketch.Sim.Pathing
                 Vec2 heading = delta / d;
 
                 float tailwind = hasWind ? Vec2.Dot(heading, windUnit) : 0f;
-                energy += physics.SegmentEnergy(d, windStrength, tailwind, weatherMultiplier);
+                energy += SegmentEnergy(heading, d, physics, windUnit, windStrength, weatherMultiplier);
 
                 if (hasPrevHeading)
                 {
@@ -95,6 +95,24 @@ namespace AirSketch.Sim.Pathing
 
             float time = length / physics.CruiseSpeed + turns * physics.TurnTimeCost;
             return new PathMetrics(length, turns, time, energy);
+        }
+
+        /// <summary>
+        /// Shared segment energy helper used by both <see cref="Measure"/> and the step simulator
+        /// so wind/weather energy math lives in one place.
+        /// </summary>
+        public static float SegmentEnergy(
+            Vec2 unitHeading,
+            float distance,
+            PhysicsConfig physics,
+            Vec2 windUnit,
+            float windStrength,
+            float weatherMultiplier)
+        {
+            float tailwind = (windStrength > 0f && windUnit.LengthSq > 0f)
+                ? Vec2.Dot(unitHeading, windUnit)
+                : 0f;
+            return physics.SegmentEnergy(distance, windStrength, tailwind, weatherMultiplier);
         }
     }
 }
