@@ -35,6 +35,9 @@ namespace AirSketch.View
         public bool IsRunning { get; private set; }
         public float SpeedMultiplier { get; private set; } = 1f;
         public ScoreResult LastScore { get; private set; }
+        public SimResult[] LastResults { get; private set; }
+        public int LastNearMissCount { get; private set; }
+        public float LastCongestionIndex { get; private set; }
 
         public event Action<SimEvent> OnSimEvent;
         public event Action<ScoreResult> OnCompleted;
@@ -125,9 +128,19 @@ namespace AirSketch.View
             for (int i = 0; i < results.Length; i++)
                 results[i] = _sim.GetResult(i);
 
+            LastResults = results;
+            LastNearMissCount = _sim.NearMissCount;
+            LastCongestionIndex = _sim.CongestionIndex;
             LastScore = CostFunction.Evaluate(
                 results, _refs, _sim.NearMissCount, _sim.CongestionIndex, _scoreConfig);
             OnCompleted?.Invoke(LastScore);
+        }
+
+        public void StopAndClear()
+        {
+            IsRunning = false;
+            _sim = null;
+            CleanupDroneViews();
         }
 
         private void SyncDroneViews()

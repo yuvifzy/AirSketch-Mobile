@@ -81,6 +81,9 @@ namespace AirSketch.UI
             IScoreSource scoreSource,
             float[] launchDelays)
         {
+            if (_drawer != null) _drawer.OnPathsChanged -= RefreshPlanningState;
+            if (_playback != null) _playback.OnCompleted -= OnPlaybackCompleted;
+
             _drawer = drawer;
             _playback = playback;
             _scoreSource = scoreSource;
