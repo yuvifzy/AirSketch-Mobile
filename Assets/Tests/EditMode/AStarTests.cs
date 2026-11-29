@@ -58,6 +58,48 @@ namespace AirSketch.Tests.EditMode
         }
 
         [Test]
+        public void FindPath_OpenMapStraightPath_ZeroTurnsAndExactLength()
+        {
+            var city = MakeCity(20, 20);
+            var grid = new HazardGrid(city);
+            var physics = DefaultPhysics();
+            var start = new Vec2(2.5f, 10.5f);
+            var goal = new Vec2(17.5f, 10.5f);
+
+            List<Vec2> raw = AStar.FindPath(city, grid, start, goal, physics, safetyMargin: 0.4f);
+            List<Vec2> smoothed = PathSmoother.StringPull(raw, grid, safetyMargin: 0.4f);
+            PathMetrics metrics = PathMetrics.Measure(smoothed, physics, Vec2.Right, PhysicsConfig.GetPreset("clear"));
+
+            AssertPathClear(grid, smoothed, 0.4f);
+            Assert.That(smoothed.Count, Is.EqualTo(2));
+            Assert.That(metrics.Turns, Is.EqualTo(0));
+            Assert.That(metrics.Length, Is.EqualTo(15f).Within(1e-4f));
+        }
+
+        [Test]
+        public void FindPath_DetourAroundBuilding_LongerThanDirectAndHasTurns()
+        {
+            var buildings = new List<RectF>
+            {
+                new RectF(new Vec2(9f, 5f), new Vec2(11f, 15f)),
+            };
+            var city = MakeCity(20, 20, buildings);
+            var grid = new HazardGrid(city);
+            var physics = DefaultPhysics();
+            var start = new Vec2(4.5f, 10.5f);
+            var goal = new Vec2(15.5f, 10.5f);
+
+            List<Vec2> raw = AStar.FindPath(city, grid, start, goal, physics, safetyMargin: 0.4f);
+            List<Vec2> smoothed = PathSmoother.StringPull(raw, grid, safetyMargin: 0.4f);
+            PathMetrics metrics = PathMetrics.Measure(smoothed, physics, Vec2.Right, PhysicsConfig.GetPreset("clear"));
+
+            AssertPathClear(grid, smoothed, 0.4f);
+            Assert.That(smoothed.Count, Is.GreaterThanOrEqualTo(3));
+            Assert.That(metrics.Turns, Is.GreaterThanOrEqualTo(1));
+            Assert.That(metrics.Length, Is.GreaterThan(Vec2.Distance(start, goal)));
+        }
+
+        [Test]
         public void FindPath_AroundBuildingAndZone_IsCollisionFree()
         {
             var buildings = new List<RectF>
