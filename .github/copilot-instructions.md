@@ -44,3 +44,8 @@ After every task, and after every logical step inside a task:
 8. **Never rewrite history** (no rebase of pushed commits, no amend after push, no `reset --hard`) unless explicitly asked.
 
 9. **When in doubt, ask** before committing.
+
+Git identity and history rules
+- Never change git config user.name or user.email. Commits must be authored as yuvifzy <yuvrajmohana07@gmail.com>.
+- Do not add Co-authored-by trailers.
+- Never rewrite history (no filter-branch, rebase of pushed commits, amend after push, reset --hard, or force-push) unless I explicitly ask in that task.
