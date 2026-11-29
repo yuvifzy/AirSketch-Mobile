@@ -426,17 +426,13 @@ namespace AirSketch.Sim.City
 
         private static bool ValidateCity(CityData city, GenParams genParams, PhysicsConfig physics)
         {
-            var grid = new HazardGrid(city);
-            for (int i = 0; i < city.Drones.Count; i++)
-            {
-                DroneSpec spec = city.Drones[i];
-                List<Vec2> path = AStar.FindPath(
-                    city, grid, spec.Start.Center, spec.Goal.Center,
-                    physics, genParams.SafetyMargin);
-                if (path == null)
-                    return false;
+            List<List<Vec2>> paths = PrioritisedPlanner.Plan(city, physics, genParams.SafetyMargin);
+            if (paths == null || paths.Count != city.Drones.Count)
+                return false;
 
-                PathMetrics metrics = PathMetrics.Measure(path, physics, city.WindDirection, 0f, 1f);
+            for (int i = 0; i < paths.Count; i++)
+            {
+                PathMetrics metrics = PathMetrics.Measure(paths[i], physics, city.WindDirection, 0f, 1f);
                 if (metrics.Length < genParams.MinRouteLength)
                     return false;
             }
