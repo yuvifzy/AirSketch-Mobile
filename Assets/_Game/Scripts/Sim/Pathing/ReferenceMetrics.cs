@@ -75,24 +75,20 @@ namespace AirSketch.Sim.Pathing
 
             int count = city.Drones != null ? city.Drones.Count : 0;
             var results = new DroneReferenceMetrics[count];
-            var grid = new HazardGrid(city);
+            if (count == 0)
+                return new ReferenceMetrics(results);
+
+            List<List<Vec2>> paths = PrioritisedPlanner.Plan(city, physics, safetyMargin);
+            if (paths == null || paths.Count != count)
+                throw new InvalidOperationException("PrioritisedPlanner could not find reference paths for all drones.");
 
             for (int i = 0; i < count; i++)
             {
-                DroneSpec spec = city.Drones[i];
-                List<Vec2> raw = AStar.FindPath(
-                    city, grid, spec.Start.Center, spec.Goal.Center, physics, safetyMargin);
-                if (raw == null)
-                {
-                    throw new InvalidOperationException(
-                        $"AStar could not find a reference path for drone {i}.");
-                }
-
-                List<Vec2> smoothed = PathSmoother.StringPull(raw, grid, safetyMargin);
+                List<Vec2> path = paths[i];
                 PathMetrics m = PathMetrics.Measure(
-                    smoothed, physics, city.WindDirection, windStrength, weatherMultiplier);
+                    path, physics, city.WindDirection, windStrength, weatherMultiplier);
 
-                results[i] = new DroneReferenceMetrics(m.Length, m.Time, m.Turns, m.Energy, smoothed);
+                results[i] = new DroneReferenceMetrics(m.Length, m.Time, m.Turns, m.Energy, path);
             }
 
             return new ReferenceMetrics(results);
