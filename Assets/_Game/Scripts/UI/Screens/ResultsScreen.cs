@@ -151,7 +151,7 @@ namespace AirSketch.UI.Screens
             if (row.FillImage != null)
                 row.FillImage.fillAmount = Mathf.Clamp01(pct / 200f);
             if (row.ValueLabel != null)
-                row.ValueLabel.SetText("{0}: {1:0}%", name, pct);
+                row.ValueLabel.text = $"{name}: {pct:0}%";
             if (row.WeightSticker != null)
                 row.WeightSticker.SetText(weightPct > 0 ? $"W:{weightPct}%" : "PENALTY");
         }
