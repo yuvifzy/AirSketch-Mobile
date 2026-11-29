@@ -105,6 +105,50 @@ namespace AirSketch.Tests.EditMode
         }
 
         [Test]
+        public void Evaluate_RoundingBoundaries_MatchDocumentedStars()
+        {
+            var cfg = new ScoreConfig();
+            var refs = new[] { MakeRef(100f, 100f, 9, 100f) };
+
+            // Helper to evaluate a target efficiency by setting n_L = n_T = n_E = x, n_N = 1.0
+            ScoreResult EvalForEff(float targetEff)
+            {
+                float targetCost = 100f / targetEff;
+                float x = (targetCost - 0.15f) / 0.85f;
+                return CostFunction.Evaluate(
+                    new[] { MakeSim(100f * x, 100f * x, 9, 100f * x) }, refs, 0, 0f, cfg);
+            }
+
+            // Direct float costs 100/65 and 100/85
+            float eff65 = cfg.Efficiency(100f / 65f, false);
+            Assert.That(eff65, Is.EqualTo(65.0f));
+            Assert.That(cfg.Stars(eff65, false), Is.EqualTo(2));
+
+            float eff85 = cfg.Efficiency(100f / 85f, false);
+            Assert.That(eff85, Is.EqualTo(85.0f));
+            Assert.That(cfg.Stars(eff85, false), Is.EqualTo(3));
+
+            // 64.94 -> rounds to 64.9 -> 1 star
+            ScoreResult r6494 = EvalForEff(64.94f);
+            Assert.That(r6494.Efficiency, Is.EqualTo(64.9f));
+            Assert.That(r6494.Stars, Is.EqualTo(1));
+
+            // 64.95 -> rounds to 65.0 (AwayFromZero) -> 2 stars
+            Assert.That(ScoreConfig.RoundEfficiency(64.95), Is.EqualTo(65.0f));
+            Assert.That(cfg.Stars(ScoreConfig.RoundEfficiency(64.95), false), Is.EqualTo(2));
+
+            // 84.94 -> rounds to 84.9 -> 2 stars
+            ScoreResult r8494 = EvalForEff(84.94f);
+            Assert.That(r8494.Efficiency, Is.EqualTo(84.9f));
+            Assert.That(r8494.Stars, Is.EqualTo(2));
+
+            // 84.96 -> rounds to 85.0 -> 3 stars
+            ScoreResult r8496 = EvalForEff(84.96f);
+            Assert.That(r8496.Efficiency, Is.EqualTo(85.0f));
+            Assert.That(r8496.Stars, Is.EqualTo(3));
+        }
+
+        [Test]
         public void Evaluate_MultiDroneMean_AndBreakdownBars()
         {
             var cfg = new ScoreConfig();
