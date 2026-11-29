@@ -36,11 +36,13 @@ namespace AirSketch.Editor
             light.intensity = 1.0f;
             lightGo.transform.rotation = Quaternion.Euler(50f, -30f, 0f);
 
-            // 3. GameRoot with CityView, Map2DPointer, and GameplayBootstrap
+            // 3. GameRoot with CityView, Map2DPointer, PathDrawingController, SimulationPlayback, and GameplayBootstrap
             var rootGo = new GameObject("GameRoot");
             rootGo.AddComponent<CityView>();
             var pointer = rootGo.AddComponent<Map2DPointer>();
             pointer.Initialize(cam, rootGo.transform);
+            rootGo.AddComponent<PathDrawingController>();
+            rootGo.AddComponent<SimulationPlayback>();
             rootGo.AddComponent<GameplayBootstrap>();
 
             string dir = Path.GetDirectoryName(ScenePath);
