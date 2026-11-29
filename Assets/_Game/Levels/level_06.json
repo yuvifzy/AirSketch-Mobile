@@ -1,0 +1,21 @@
+{
+  "id": 6,
+  "name": "Barcelona",
+  "archetype": "organic_grid_parks",
+  "seed": 1006,
+  "mapSize": [
+    70,
+    70
+  ],
+  "drones": 2,
+  "minRouteLength": 50,
+  "noFlyZones": 4,
+  "buildingDensity": 0.45,
+  "weather": "wind",
+  "windDirection": [
+    1,
+    1
+  ],
+  "batteryMargin": 1.45,
+  "learnCardId": "learn_congestion"
+}

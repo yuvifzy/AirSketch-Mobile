@@ -1,0 +1,21 @@
+{
+  "id": 3,
+  "name": "Delhi",
+  "archetype": "radial_axis",
+  "seed": 1003,
+  "mapSize": [
+    55,
+    55
+  ],
+  "drones": 1,
+  "minRouteLength": 40,
+  "noFlyZones": 3,
+  "buildingDensity": 0.4,
+  "weather": "breeze",
+  "windDirection": [
+    0,
+    1
+  ],
+  "batteryMargin": 1.65,
+  "learnCardId": "learn_turns_cost_energy"
+}

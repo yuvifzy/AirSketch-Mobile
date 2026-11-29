@@ -1,0 +1,21 @@
+{
+  "id": 7,
+  "name": "Dubai",
+  "archetype": "radial_axis",
+  "seed": 1007,
+  "mapSize": [
+    75,
+    75
+  ],
+  "drones": 2,
+  "minRouteLength": 55,
+  "noFlyZones": 5,
+  "buildingDensity": 0.4,
+  "weather": "rain",
+  "windDirection": [
+    0,
+    -1
+  ],
+  "batteryMargin": 1.4,
+  "learnCardId": "learn_launch_delay"
+}

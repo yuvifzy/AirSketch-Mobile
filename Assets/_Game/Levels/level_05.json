@@ -1,0 +1,22 @@
+{
+  "id": 5,
+  "name": "London",
+  "archetype": "irregular_river",
+  "cutBuildArchetype": "manhattan_grid_park",
+  "seed": 1005,
+  "mapSize": [
+    65,
+    65
+  ],
+  "drones": 2,
+  "minRouteLength": 45,
+  "noFlyZones": 4,
+  "buildingDensity": 0.4,
+  "weather": "wind",
+  "windDirection": [
+    1,
+    0
+  ],
+  "batteryMargin": 1.5,
+  "learnCardId": "learn_headwind_tailwind"
+}

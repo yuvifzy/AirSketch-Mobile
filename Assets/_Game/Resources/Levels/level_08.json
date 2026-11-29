@@ -1,0 +1,21 @@
+{
+  "id": 8,
+  "name": "Tokyo",
+  "archetype": "organic_grid_parks",
+  "seed": 1008,
+  "mapSize": [
+    85,
+    85
+  ],
+  "drones": 3,
+  "minRouteLength": 60,
+  "noFlyZones": 6,
+  "buildingDensity": 0.5,
+  "weather": "wind",
+  "windDirection": [
+    -1,
+    0
+  ],
+  "batteryMargin": 1.35,
+  "learnCardId": "learn_three_drones"
+}

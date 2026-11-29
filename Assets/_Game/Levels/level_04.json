@@ -1,0 +1,21 @@
+{
+  "id": 4,
+  "name": "Paris",
+  "archetype": "radial_star",
+  "seed": 1004,
+  "mapSize": [
+    60,
+    60
+  ],
+  "drones": 2,
+  "minRouteLength": 40,
+  "noFlyZones": 3,
+  "buildingDensity": 0.4,
+  "weather": "clear",
+  "windDirection": [
+    1,
+    0
+  ],
+  "batteryMargin": 1.6,
+  "learnCardId": "learn_multi_drone"
+}

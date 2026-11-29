@@ -1,0 +1,21 @@
+{
+  "id": 1,
+  "name": "Bangalore",
+  "archetype": "organic_grid_parks",
+  "seed": 1001,
+  "mapSize": [
+    40,
+    40
+  ],
+  "drones": 1,
+  "minRouteLength": 25,
+  "noFlyZones": 1,
+  "buildingDensity": 0.3,
+  "weather": "clear",
+  "windDirection": [
+    1,
+    0
+  ],
+  "batteryMargin": 2.0,
+  "learnCardId": "learn_shortest_path"
+}
