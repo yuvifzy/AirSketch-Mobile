@@ -16,6 +16,7 @@ namespace AirSketch.Sim.Scoring
     public enum WarningKind
     {
         Collision,
+        ZoneEdge,
         NearMiss,
         LowBattery
     }
@@ -39,8 +40,10 @@ namespace AirSketch.Sim.Scoring
     public sealed class LiveFeedback
     {
         private readonly List<WarningPoint> _warnings;
+        private readonly List<LivePathBand> _segmentBands;
 
         public IReadOnlyList<WarningPoint> Warnings => _warnings;
+        public IReadOnlyList<LivePathBand> SegmentBands => _segmentBands;
         public LivePathBand Band { get; private set; }
         public float EstimatedEnergy { get; private set; }
         public float BatteryRemainingFraction { get; private set; }
@@ -48,14 +51,16 @@ namespace AirSketch.Sim.Scoring
         public bool HasNearMiss { get; private set; }
         public bool LowBattery { get; private set; }
 
-        public LiveFeedback(int initialWarningCapacity = 32)
+        public LiveFeedback(int initialWarningCapacity = 32, int initialSegmentCapacity = 128)
         {
             _warnings = new List<WarningPoint>(initialWarningCapacity);
+            _segmentBands = new List<LivePathBand>(initialSegmentCapacity);
         }
 
         public void Clear()
         {
             _warnings.Clear();
+            _segmentBands.Clear();
             Band = LivePathBand.Efficient;
             EstimatedEnergy = 0f;
             BatteryRemainingFraction = 1f;
@@ -77,6 +82,7 @@ namespace AirSketch.Sim.Scoring
             if (physics == null) throw new ArgumentNullException(nameof(physics));
 
             _warnings.Clear();
+            _segmentBands.Clear();
             HasCollision = false;
             HasNearMiss = false;
             LowBattery = false;
@@ -98,22 +104,71 @@ namespace AirSketch.Sim.Scoring
             bool batteryExceeded = batteryCapacity > 0f && metrics.Energy >= batteryCapacity;
             LowBattery = BatteryRemainingFraction < 0.25f;
 
+            Vec2 windUnit = windDirection.LengthSq > 1e-10f ? windDirection.Normalized : Vec2.Zero;
             float nearRange = physics.DroneRadius + physics.NearMissSafeMargin;
+            bool hasPrevDir = false;
+            Vec2 prevDir = Vec2.Zero;
+
             for (int i = 0; i < polyline.Count - 1; i++)
             {
                 Vec2 a = polyline[i];
                 Vec2 b = polyline[i + 1];
-                Vec2 mid = (a + b) * 0.5f;
+                Vec2 delta = b - a;
+                float d = delta.Length;
+                if (d < 1e-6f)
+                {
+                    _segmentBands.Add(LivePathBand.Efficient);
+                    continue;
+                }
 
-                if (grid.SegmentIntersectsHazard(a, b, physics.DroneRadius))
+                Vec2 dir = delta / d;
+                float segE = PathMetrics.SegmentEnergy(
+                    dir, d, physics, windUnit, weather.WindStrength, weather.EnergyMultiplier);
+
+                if (hasPrevDir)
+                {
+                    float turnDeg = Vec2.AngleDegrees(prevDir, dir);
+                    if (turnDeg > physics.TurnThresholdDeg)
+                        segE += physics.TurnEnergy(turnDeg);
+                }
+
+                prevDir = dir;
+                hasPrevDir = true;
+
+                Vec2 mid = (a + b) * 0.5f;
+                float baseE = physics.EnergyPerCell * d;
+                float densityRatio = baseE > 1e-6f ? segE / baseE : 1f;
+
+                bool hit = grid.SegmentIntersectsHazard(a, b, physics.DroneRadius);
+                float nearestDist = grid.DistanceToNearestHazard(mid);
+                bool nearHazard = !hit && nearestDist < nearRange;
+
+                if (hit)
                 {
                     HasCollision = true;
                     _warnings.Add(new WarningPoint(WarningKind.Collision, mid));
+                    _segmentBands.Add(LivePathBand.Failing);
                 }
-                else if (grid.DistanceToNearestHazard(mid) < nearRange)
+                else if (nearHazard)
                 {
                     HasNearMiss = true;
-                    _warnings.Add(new WarningPoint(WarningKind.NearMiss, mid));
+                    WarningKind kind = grid.HazardKindAt(mid) == HazardKind.NoFlyZone
+                        ? WarningKind.ZoneEdge
+                        : WarningKind.NearMiss;
+                    _warnings.Add(new WarningPoint(kind, mid));
+                    _segmentBands.Add(LivePathBand.Failing); // hazard proximity forces red
+                }
+                else if (densityRatio < 1.15f)
+                {
+                    _segmentBands.Add(LivePathBand.Efficient);
+                }
+                else if (densityRatio < 1.50f)
+                {
+                    _segmentBands.Add(LivePathBand.Costly);
+                }
+                else
+                {
+                    _segmentBands.Add(LivePathBand.Failing);
                 }
             }
 
