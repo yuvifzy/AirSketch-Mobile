@@ -52,5 +52,23 @@ namespace AirSketch.Sim.City
             new RectF(new Vec2(0.47f, 0.15f), new Vec2(0.53f, 0.85f)), // N-S avenue
             new RectF(new Vec2(0.15f, 0.47f), new Vec2(0.85f, 0.53f)), // E-W avenue
         });
+
+        /// <summary>
+        /// London ("irregular_river"): Thames river bend curving west-to-east across the map.
+        /// </summary>
+        public static readonly LandmarkOverlay London = new LandmarkOverlay(new[]
+        {
+            new RectF(new Vec2(0.05f, 0.40f), new Vec2(0.38f, 0.50f)), // West reach
+            new RectF(new Vec2(0.35f, 0.48f), new Vec2(0.65f, 0.58f)), // Central bend
+            new RectF(new Vec2(0.62f, 0.42f), new Vec2(0.95f, 0.52f)), // East reach
+        });
+
+        /// <summary>
+        /// New York ("manhattan_grid_park"): Central Park rectangular green in mid-upper Manhattan.
+        /// </summary>
+        public static readonly LandmarkOverlay NewYork = new LandmarkOverlay(new[]
+        {
+            new RectF(new Vec2(0.36f, 0.40f), new Vec2(0.64f, 0.72f)), // Central Park
+        });
     }
 }
