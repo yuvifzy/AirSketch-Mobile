@@ -7,6 +7,8 @@ namespace AirSketch.UI
         LevelSelect,
         Briefing,
         Settings,
-        Learn
+        Learn,
+        Results,
+        Compare
     }
 }
