@@ -24,6 +24,7 @@ namespace AirSketch.UI
         [SerializeField] private GameObject _delayPanel;
         [SerializeField] private Slider _delaySlider;
         [SerializeField] private TMP_Text _delayLabel;
+        [SerializeField] private BrutalButton _backButton;
         [SerializeField] private BrutalButton _undoButton;
         [SerializeField] private BrutalButton _clearButton;
         [SerializeField] private BrutalButton _launchButton;
@@ -37,6 +38,8 @@ namespace AirSketch.UI
         private float[] _launchDelays;
         private bool _wired;
 
+        public event System.Action OnBackClicked;
+
         public void Configure(
             ThemeConfig theme,
             EfficiencyGauge gauge,
@@ -48,6 +51,7 @@ namespace AirSketch.UI
             GameObject delayPanel,
             Slider delaySlider,
             TMP_Text delayLabel,
+            BrutalButton backButton,
             BrutalButton undoButton,
             BrutalButton clearButton,
             BrutalButton launchButton,
@@ -65,6 +69,7 @@ namespace AirSketch.UI
             _delayPanel = delayPanel;
             _delaySlider = delaySlider;
             _delayLabel = delayLabel;
+            _backButton = backButton;
             _undoButton = undoButton;
             _clearButton = clearButton;
             _launchButton = launchButton;
@@ -132,6 +137,7 @@ namespace AirSketch.UI
 
         public void SetPlaybackControls(bool running)
         {
+            if (_backButton != null) _backButton.SetInteractable(!running);
             if (_undoButton != null) _undoButton.SetInteractable(!running);
             if (_clearButton != null) _clearButton.SetInteractable(!running);
             if (_launchButton != null) _launchButton.SetInteractable(!running && _drawer != null && _drawer.AreAllPathsValid());
@@ -145,6 +151,7 @@ namespace AirSketch.UI
             if (_wired) return;
             _wired = true;
 
+            if (_backButton != null) _backButton.OnClicked += () => OnBackClicked?.Invoke();
             if (_undoButton != null) _undoButton.OnClicked += () => _drawer?.Undo();
             if (_clearButton != null) _clearButton.OnClicked += () => _drawer?.ClearSelected();
             if (_launchButton != null) _launchButton.OnClicked += OnLaunchClicked;

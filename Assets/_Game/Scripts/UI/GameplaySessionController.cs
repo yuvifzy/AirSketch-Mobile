@@ -65,12 +65,21 @@ namespace AirSketch.UI
             {
                 _wired = true;
                 if (_launchButton != null) _launchButton.OnClicked += HandleLaunchClicked;
+                if (_hud != null) _hud.OnBackClicked += HandleBackToBriefing;
                 if (_playback != null)
                 {
                     _playback.OnSimEvent += HandleSimEvent;
                     _playback.OnCompleted += HandlePlaybackCompleted;
                 }
             }
+        }
+
+        private void HandleBackToBriefing()
+        {
+            GameFlow flow = _screenManager.GameFlow;
+            if (flow.State != GameState.Planning) return;
+            flow.ReturnToBriefing();
+            _screenManager.Show(ScreenId.Briefing);
         }
 
         private void HandleGameStateChanged(GameState prev, GameState next)
@@ -184,6 +193,8 @@ namespace AirSketch.UI
                 _screenManager.GameFlow.OnStateChanged -= HandleGameStateChanged;
             if (_launchButton != null)
                 _launchButton.OnClicked -= HandleLaunchClicked;
+            if (_hud != null)
+                _hud.OnBackClicked -= HandleBackToBriefing;
             if (_playback != null)
             {
                 _playback.OnSimEvent -= HandleSimEvent;
