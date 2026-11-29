@@ -1,0 +1,17 @@
+{
+  "name": "AirSketch.Platform",
+  "rootNamespace": "AirSketch.Platform",
+  "references": [
+    "AirSketch.Sim",
+    "AirSketch.App"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}
