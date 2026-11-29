@@ -3,7 +3,8 @@
   "rootNamespace": "AirSketch.View",
   "references": [
     "AirSketch.Sim",
-    "AirSketch.App"
+    "AirSketch.App",
+    "Unity.InputSystem"
   ],
   "includePlatforms": [],
   "excludePlatforms": [],
