@@ -21,10 +21,21 @@ namespace AirSketch.Tests.EditMode
                 windStrength: 0f,
                 archetypeId: "organic_grid_parks");
 
-        [Test]
-        public void Generate_SameSeed_ProducesIdenticalCity()
+        [TestCase(CityGenerator.ArchetypeOrganicGridParks)]
+        [TestCase(CityGenerator.ArchetypePeninsulaCoast)]
+        [TestCase(CityGenerator.ArchetypeRadialAxis)]
+        [TestCase(CityGenerator.ArchetypeRadialStar)]
+        public void Generate_SameSeed_ProducesIdenticalCity(string archetypeId)
         {
-            var p = BangaloreParams(drones: 2, zones: 2, minRoute: 20f);
+            var p = new GenParams(
+                mapSize: new GridPos(40, 40),
+                drones: 2,
+                minRouteLength: 20f,
+                noFlyZones: 2,
+                buildingDensity: 0.30f,
+                windDirection: Vec2.Right,
+                windStrength: 0f,
+                archetypeId: archetypeId);
 
             CityData a = CityGenerator.Generate(p, seed: 1001);
             CityData b = CityGenerator.Generate(p, seed: 1001);
@@ -59,10 +70,21 @@ namespace AirSketch.Tests.EditMode
             }
         }
 
-        [Test]
-        public void Generate_FiftySeeds_AllSolvableWithValidPadsAndMinRouteLength()
+        [TestCase(CityGenerator.ArchetypeOrganicGridParks)]
+        [TestCase(CityGenerator.ArchetypePeninsulaCoast)]
+        [TestCase(CityGenerator.ArchetypeRadialAxis)]
+        [TestCase(CityGenerator.ArchetypeRadialStar)]
+        public void Generate_FiftySeeds_AllSolvableWithValidPadsAndMinRouteLength(string archetypeId)
         {
-            var p = BangaloreParams(drones: 1, zones: 2, minRoute: 22f);
+            var p = new GenParams(
+                mapSize: new GridPos(45, 45),
+                drones: 1,
+                minRouteLength: 22f,
+                noFlyZones: 2,
+                buildingDensity: 0.30f,
+                windDirection: Vec2.Right,
+                windStrength: 0f,
+                archetypeId: archetypeId);
             var physics = new PhysicsConfig();
             var clear = PhysicsConfig.GetPreset("clear");
 
@@ -82,11 +104,11 @@ namespace AirSketch.Tests.EditMode
                     Assert.That(grid.IsBlocked(spec.Goal.Center, p.SafetyMargin), Is.False);
 
                     var path = AStar.FindPath(city, grid, spec.Start.Center, spec.Goal.Center, physics, p.SafetyMargin);
-                    Assert.That(path, Is.Not.Null, $"Seed {seed} drone {d} was unsolvable");
+                    Assert.That(path, Is.Not.Null, $"Archetype {archetypeId} seed {seed} drone {d} was unsolvable");
 
                     PathMetrics metrics = PathMetrics.Measure(path, physics, city.WindDirection, clear);
                     Assert.That(metrics.Length, Is.GreaterThanOrEqualTo(p.MinRouteLength),
-                        $"Seed {seed} drone {d} route too short: {metrics.Length}");
+                        $"Archetype {archetypeId} seed {seed} drone {d} route too short: {metrics.Length}");
                 }
             }
         }
