@@ -47,6 +47,7 @@ namespace AirSketch.Sim.Simulator
         internal float SegProgress;
         internal float WaitRemaining;
         internal float TurnPauseRemaining;
+        internal bool InHazardNearMiss;
 
         public DroneState(IReadOnlyList<Vec2> polyline, float batteryCapacity, float launchDelay)
         {
@@ -72,6 +73,7 @@ namespace AirSketch.Sim.Simulator
             SegIndex = 0;
             SegProgress = 0f;
             TurnPauseRemaining = 0f;
+            InHazardNearMiss = false;
 
             Position = Polyline[0];
             Heading = Segments.Length > 0 ? Segments[0].Dir : Vec2.Right;
