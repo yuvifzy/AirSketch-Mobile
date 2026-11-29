@@ -15,16 +15,28 @@ namespace AirSketch.Sim.Simulator
     {
         public const float FixedDt = 0.02f;
         private const int MaxStepsSafety = 100_000;
+        private const float PathSampleStep = 0.5f;
 
+        private readonly CityData _city;
+        private readonly HazardGrid _grid;
         private readonly PhysicsConfig _physics;
         private readonly Vec2 _windUnit;
         private readonly float _windStrength;
         private readonly float _weatherMultiplier;
         private readonly DroneState[] _drones;
         private readonly SimResult[] _results;
+        private readonly List<SimEvent> _events;
+        private readonly bool[] _pairInNearMiss;
+        private readonly bool[][] _pathCongested;
+
+        private int _totalFlightSteps;
+        private int _congestedSteps;
 
         public IReadOnlyList<DroneState> Drones => _drones;
+        public IReadOnlyList<SimEvent> Events => _events;
         public float ElapsedTime { get; private set; }
+        public int NearMissCount { get; private set; }
+        public float CongestionIndex => _totalFlightSteps > 0 ? (float)_congestedSteps / _totalFlightSteps : 0f;
 
         public Simulator(
             CityData city,
@@ -58,6 +70,8 @@ namespace AirSketch.Sim.Simulator
             if (launchDelays != null && launchDelays.Count != count)
                 throw new ArgumentException("launchDelays length must match polylines count.", nameof(launchDelays));
 
+            _city = city;
+            _grid = new HazardGrid(city);
             _physics = physics;
             _windUnit = city.WindDirection.LengthSq > 1e-10f
                 ? city.WindDirection.Normalized
@@ -67,11 +81,16 @@ namespace AirSketch.Sim.Simulator
 
             _drones = new DroneState[count];
             _results = new SimResult[count];
+            _events = new List<SimEvent>(256);
+            _pairInNearMiss = new bool[count * count];
+
             for (int i = 0; i < count; i++)
             {
                 float delay = launchDelays != null ? launchDelays[i] : 0f;
                 _drones[i] = new DroneState(polylines[i], batteryCapacities[i], delay);
             }
+
+            _pathCongested = PrecomputePathProximityCongestion(_drones, _physics);
         }
 
         /// <summary>
@@ -81,11 +100,16 @@ namespace AirSketch.Sim.Simulator
         public bool Step()
         {
             ElapsedTime += FixedDt;
-            bool anyActive = false;
 
             for (int i = 0; i < _drones.Length; i++)
+                StepDrone(i, _drones[i], FixedDt);
+
+            EvaluateHazardsAndPairs();
+            EvaluateCongestion();
+
+            bool anyActive = false;
+            for (int i = 0; i < _drones.Length; i++)
             {
-                StepDrone(_drones[i], FixedDt);
                 DroneStatus s = _drones[i].Status;
                 if (s == DroneStatus.Waiting || s == DroneStatus.Flying)
                     anyActive = true;
@@ -123,7 +147,7 @@ namespace AirSketch.Sim.Simulator
                 d.FailReason);
         }
 
-        private void StepDrone(DroneState d, float dt)
+        private void StepDrone(int droneId, DroneState d, float dt)
         {
             if (d.Status == DroneStatus.Arrived || d.Status == DroneStatus.Failed)
                 return;
@@ -142,6 +166,7 @@ namespace AirSketch.Sim.Simulator
                 if (d.Segments.Length == 0)
                 {
                     d.Status = DroneStatus.Arrived;
+                    _events.Add(new SimEvent(SimEventKind.Arrived, ElapsedTime, d.Position, droneId));
                     return;
                 }
 
@@ -184,8 +209,7 @@ namespace AirSketch.Sim.Simulator
 
                 if (d.EnergyUsed >= d.BatteryCapacity && !(segDone && isLastSeg && d.EnergyUsed <= d.BatteryCapacity + 1e-5f))
                 {
-                    d.Status = DroneStatus.Failed;
-                    d.FailReason = FailReason.BatteryDepleted;
+                    FailDrone(droneId, d, FailReason.BatteryDepleted, SimEventKind.BatteryDepleted);
                     d.BatteryFraction = 0f;
                     return;
                 }
@@ -196,6 +220,7 @@ namespace AirSketch.Sim.Simulator
                     if (isLastSeg)
                     {
                         d.Status = DroneStatus.Arrived;
+                        _events.Add(new SimEvent(SimEventKind.Arrived, ElapsedTime, d.Position, droneId));
                         return;
                     }
 
@@ -211,8 +236,7 @@ namespace AirSketch.Sim.Simulator
 
                         if (d.EnergyUsed >= d.BatteryCapacity)
                         {
-                            d.Status = DroneStatus.Failed;
-                            d.FailReason = FailReason.BatteryDepleted;
+                            FailDrone(droneId, d, FailReason.BatteryDepleted, SimEventKind.BatteryDepleted);
                             d.BatteryFraction = 0f;
                             return;
                         }
@@ -221,6 +245,276 @@ namespace AirSketch.Sim.Simulator
                     }
                 }
             }
+        }
+
+        private void EvaluateHazardsAndPairs()
+        {
+            float nearMargin = _physics.DroneRadius + _physics.NearMissSafeMargin;
+            float droneColDistSq = (2f * _physics.DroneRadius) * (2f * _physics.DroneRadius);
+            float droneSepSq = _physics.DroneSeparation * _physics.DroneSeparation;
+
+            for (int i = 0; i < _drones.Length; i++)
+            {
+                DroneState d = _drones[i];
+                if (d.Status != DroneStatus.Flying)
+                    continue;
+
+                if (_grid.IsBlocked(d.Position, _physics.DroneRadius))
+                {
+                    FailReason reason = ClassifyStaticCollision(d.Position);
+                    SimEventKind evKind = reason == FailReason.NoFlyZone
+                        ? SimEventKind.NoFlyZone
+                        : SimEventKind.BuildingCollision;
+                    FailDrone(i, d, reason, evKind);
+                    continue;
+                }
+
+                float distToHazard = _grid.DistanceToNearestHazard(d.Position);
+                if (distToHazard < nearMargin)
+                {
+                    if (!d.InHazardNearMiss)
+                    {
+                        d.InHazardNearMiss = true;
+                        NearMissCount++;
+                        _events.Add(new SimEvent(SimEventKind.NearMissHazard, ElapsedTime, d.Position, i));
+                    }
+                }
+                else
+                {
+                    d.InHazardNearMiss = false;
+                }
+            }
+
+            int n = _drones.Length;
+            for (int i = 0; i < n; i++)
+            {
+                DroneState a = _drones[i];
+                if (a.Status != DroneStatus.Flying) continue;
+
+                for (int j = i + 1; j < n; j++)
+                {
+                    DroneState b = _drones[j];
+                    if (b.Status != DroneStatus.Flying) continue;
+
+                    float distSq = (a.Position - b.Position).LengthSq;
+                    if (distSq < droneColDistSq)
+                    {
+                        FailDrone(i, a, FailReason.DroneCollision, SimEventKind.DroneCollision);
+                        FailDrone(j, b, FailReason.DroneCollision, SimEventKind.DroneCollision);
+                        break;
+                    }
+
+                    int pairIdx = i * n + j;
+                    if (distSq < droneSepSq)
+                    {
+                        if (!_pairInNearMiss[pairIdx])
+                        {
+                            _pairInNearMiss[pairIdx] = true;
+                            NearMissCount++;
+                            _events.Add(new SimEvent(SimEventKind.NearMissDrone, ElapsedTime, a.Position, i));
+                        }
+                    }
+                    else
+                    {
+                        _pairInNearMiss[pairIdx] = false;
+                    }
+                }
+            }
+        }
+
+        private void EvaluateCongestion()
+        {
+            int flyingCount = 0;
+            for (int i = 0; i < _drones.Length; i++)
+            {
+                if (_drones[i].Status == DroneStatus.Flying)
+                    flyingCount++;
+            }
+
+            if (flyingCount == 0)
+                return;
+
+            _totalFlightSteps++;
+            if (_drones.Length < 2)
+                return;
+
+            bool congested = false;
+            int blockSize = _physics.CongestionBlockSize;
+
+            // (a) >= 2 flying drones in the same 8x8-cell block
+            for (int i = 0; i < _drones.Length && !congested; i++)
+            {
+                DroneState a = _drones[i];
+                if (a.Status != DroneStatus.Flying) continue;
+
+                int sampleIdx = (int)(a.DistanceTravelled / PathSampleStep);
+                bool[] samples = _pathCongested[i];
+                if (sampleIdx >= 0 && sampleIdx < samples.Length && samples[sampleIdx])
+                {
+                    congested = true;
+                    break;
+                }
+
+                int ax = (int)MathF.Floor(a.Position.X / blockSize);
+                int ay = (int)MathF.Floor(a.Position.Y / blockSize);
+
+                int inSameBlock = 1;
+                for (int j = i + 1; j < _drones.Length; j++)
+                {
+                    DroneState b = _drones[j];
+                    if (b.Status != DroneStatus.Flying) continue;
+
+                    int bx = (int)MathF.Floor(b.Position.X / blockSize);
+                    int by = (int)MathF.Floor(b.Position.Y / blockSize);
+                    if (ax == bx && ay == by)
+                    {
+                        inSameBlock++;
+                        if (inSameBlock >= _physics.CongestionDroneCount)
+                        {
+                            congested = true;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            if (congested)
+                _congestedSteps++;
+        }
+
+        private void FailDrone(int droneId, DroneState d, FailReason reason, SimEventKind eventKind)
+        {
+            d.Status = DroneStatus.Failed;
+            d.FailReason = reason;
+            _events.Add(new SimEvent(eventKind, ElapsedTime, d.Position, droneId));
+        }
+
+        private FailReason ClassifyStaticCollision(Vec2 pos)
+        {
+            HazardKind kind = _grid.HazardKindAt(pos);
+            if (kind == HazardKind.NoFlyZone) return FailReason.NoFlyZone;
+            if (kind == HazardKind.Building) return FailReason.BuildingCollision;
+
+            float rSq = _physics.DroneRadius * _physics.DroneRadius;
+            if (_city.Zones != null)
+            {
+                for (int i = 0; i < _city.Zones.Count; i++)
+                {
+                    NoFlyZone z = _city.Zones[i];
+                    if (z.IsCircle)
+                    {
+                        float sum = z.Radius + _physics.DroneRadius;
+                        if ((pos - z.Center).LengthSq <= sum * sum)
+                            return FailReason.NoFlyZone;
+                    }
+                    else if (PointDistSqToRect(pos, z.Rect.Min, z.Rect.Max) <= rSq)
+                    {
+                        return FailReason.NoFlyZone;
+                    }
+                }
+            }
+
+            return FailReason.BuildingCollision;
+        }
+
+        private static float PointDistSqToRect(Vec2 p, Vec2 min, Vec2 max)
+        {
+            float dx = p.X < min.X ? min.X - p.X : p.X > max.X ? p.X - max.X : 0f;
+            float dy = p.Y < min.Y ? min.Y - p.Y : p.Y > max.Y ? p.Y - max.Y : 0f;
+            return dx * dx + dy * dy;
+        }
+
+        private static bool[][] PrecomputePathProximityCongestion(DroneState[] drones, PhysicsConfig physics)
+        {
+            int n = drones.Length;
+            var result = new bool[n][];
+            if (n < 2)
+                return result;
+
+            var sampledPts = new Vec2[n][];
+            for (int i = 0; i < n; i++)
+            {
+                sampledPts[i] = SamplePolyline(drones[i]);
+                result[i] = new bool[sampledPts[i].Length];
+            }
+
+            float proxSq = physics.CongestionPathProximity * physics.CongestionPathProximity;
+            int minRunSamples = (int)MathF.Ceiling(physics.CongestionRunLength / PathSampleStep);
+
+            for (int i = 0; i < n; i++)
+            {
+                Vec2[] ptsI = sampledPts[i];
+                int run = 0;
+                for (int s = 0; s < ptsI.Length; s++)
+                {
+                    bool nearOther = false;
+                    for (int j = 0; j < n && !nearOther; j++)
+                    {
+                        if (i == j) continue;
+                        Vec2[] ptsJ = sampledPts[j];
+                        for (int k = 0; k < ptsJ.Length; k++)
+                        {
+                            if ((ptsI[s] - ptsJ[k]).LengthSq <= proxSq)
+                            {
+                                nearOther = true;
+                                break;
+                            }
+                        }
+                    }
+
+                    if (nearOther)
+                    {
+                        run++;
+                        if (run >= minRunSamples)
+                        {
+                            for (int back = s - run + 1; back <= s; back++)
+                                result[i][back] = true;
+                        }
+                    }
+                    else
+                    {
+                        run = 0;
+                    }
+                }
+            }
+
+            return result;
+        }
+
+        private static Vec2[] SamplePolyline(DroneState d)
+        {
+            float totalLen = 0f;
+            for (int i = 0; i < d.Segments.Length; i++)
+                totalLen += d.Segments[i].Length;
+
+            int count = (int)MathF.Floor(totalLen / PathSampleStep) + 1;
+            var pts = new Vec2[count];
+            int segIdx = 0;
+            float segStartDist = 0f;
+
+            for (int s = 0; s < count; s++)
+            {
+                float target = s * PathSampleStep;
+                while (segIdx < d.Segments.Length - 1 && target > segStartDist + d.Segments[segIdx].Length)
+                {
+                    segStartDist += d.Segments[segIdx].Length;
+                    segIdx++;
+                }
+
+                if (d.Segments.Length == 0)
+                {
+                    pts[s] = d.Polyline[0];
+                }
+                else
+                {
+                    DroneState.Segment seg = d.Segments[segIdx];
+                    float local = target - segStartDist;
+                    if (local > seg.Length) local = seg.Length;
+                    pts[s] = seg.Start + seg.Dir * local;
+                }
+            }
+
+            return pts;
         }
 
         private static void UpdateBattery(DroneState d)
