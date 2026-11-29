@@ -13,23 +13,29 @@ namespace AirSketch.Sim.City
         private readonly struct HazardEntry
         {
             public readonly bool IsCircle;
+            public readonly bool IsZone;
+            public readonly int ZoneTypeId;
             public readonly Vec2 Min;
             public readonly Vec2 Max;
             public readonly Vec2 Center;
             public readonly float Radius;
 
-            public HazardEntry(RectF rect)
+            public HazardEntry(RectF rect, bool isZone = false, int zoneTypeId = -1)
             {
                 IsCircle = false;
+                IsZone = isZone;
+                ZoneTypeId = zoneTypeId;
                 Min = rect.Min;
                 Max = rect.Max;
                 Center = default;
                 Radius = 0f;
             }
 
-            public HazardEntry(Vec2 center, float radius)
+            public HazardEntry(Vec2 center, float radius, int zoneTypeId)
             {
                 IsCircle = true;
+                IsZone = true;
+                ZoneTypeId = zoneTypeId;
                 Min = new Vec2(center.X - radius, center.Y - radius);
                 Max = new Vec2(center.X + radius, center.Y + radius);
                 Center = center;
@@ -64,8 +70,8 @@ namespace AirSketch.Sim.City
             {
                 NoFlyZone z = city.Zones[i];
                 _hazards[idx++] = z.IsCircle
-                    ? new HazardEntry(z.Center, z.Radius)
-                    : new HazardEntry(z.Rect);
+                    ? new HazardEntry(z.Center, z.Radius, z.TypeId)
+                    : new HazardEntry(z.Rect, isZone: true, zoneTypeId: z.TypeId);
             }
 
             int cellCount = _width * _height;
@@ -110,6 +116,7 @@ namespace AirSketch.Sim.City
         /// <summary>
         /// Returns true if a circle at <paramref name="point"/> with <paramref name="radius"/>
         /// overlaps any building, no-fly zone, or map boundary.
+        /// Points lying exactly on a building or zone boundary count as blocked.
         /// </summary>
         public bool IsBlocked(Vec2 point, float radius)
         {
@@ -141,6 +148,52 @@ namespace AirSketch.Sim.City
             }
 
             return false;
+        }
+
+        /// <summary>
+        /// Returns the hazard kind at <paramref name="point"/> (zero allocations).
+        /// Points on a building or zone boundary count as inside that hazard.
+        /// </summary>
+        public HazardKind HazardKindAt(Vec2 point)
+            => HazardKindAt(point, out _);
+
+        /// <summary>
+        /// Returns the hazard kind at <paramref name="point"/> and outputs the no-fly zone
+        /// <paramref name="zoneTypeId"/> when returning <see cref="HazardKind.NoFlyZone"/> (-1 otherwise).
+        /// Points on a building or zone boundary count as inside that hazard.
+        /// </summary>
+        public HazardKind HazardKindAt(Vec2 point, out int zoneTypeId)
+        {
+            zoneTypeId = -1;
+
+            if (IsOutsideMap(point, 0f))
+                return HazardKind.OutOfBounds;
+
+            if (_hazards.Length == 0)
+                return HazardKind.None;
+
+            int cx = ClampInt((int)MathF.Floor(point.X), 0, _width - 1);
+            int cy = ClampInt((int)MathF.Floor(point.Y), 0, _height - 1);
+            int cell = cy * _width + cx;
+            int start = _cellOffsets[cell];
+            int end = _cellOffsets[cell + 1];
+
+            for (int i = start; i < end; i++)
+            {
+                ref readonly HazardEntry h = ref _hazards[_cellHazards[i]];
+                if (PointOverlapsHazard(point, 0f, 0f, h))
+                {
+                    if (h.IsZone)
+                    {
+                        zoneTypeId = h.ZoneTypeId;
+                        return HazardKind.NoFlyZone;
+                    }
+
+                    return HazardKind.Building;
+                }
+            }
+
+            return HazardKind.None;
         }
 
         /// <summary>
