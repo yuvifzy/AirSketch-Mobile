@@ -61,13 +61,15 @@ namespace AirSketch.Editor
 
             var manager = canvasGo.AddComponent<ScreenManager>();
 
-            var roots = new GameObject[6];
+            var roots = new GameObject[8];
             roots[(int)ScreenId.Splash] = BuildSplash(canvasGo.transform, theme, manager);
             roots[(int)ScreenId.Home] = BuildHome(canvasGo.transform, theme, manager);
             roots[(int)ScreenId.LevelSelect] = BuildLevelSelect(canvasGo.transform, theme, manager);
             roots[(int)ScreenId.Briefing] = BuildBriefing(canvasGo.transform, theme, manager);
             roots[(int)ScreenId.Settings] = BuildSettings(canvasGo.transform, theme, manager);
             roots[(int)ScreenId.Learn] = BuildLearn(canvasGo.transform, theme, manager);
+            roots[(int)ScreenId.Results] = BuildResults(canvasGo.transform, theme, manager);
+            roots[(int)ScreenId.Compare] = BuildCompare(canvasGo.transform, theme, manager);
 
             var toast = InstantiateUi<Toast>($"{PrefabDir}/Toast.prefab", canvasGo.transform);
             manager.Configure(theme, toast, roots);
@@ -245,6 +247,136 @@ namespace AirSketch.Editor
                 Vector2.zero, new Vector2(740f, 220f));
 
             screen.Configure(manager, empty, back);
+            return root;
+        }
+
+        private static GameObject BuildResults(Transform parent, ThemeConfig theme, ScreenManager manager)
+        {
+            GameObject root = CreateScreenRoot("ResultsScreen", parent, theme.Cream);
+            var screen = root.AddComponent<ResultsScreen>();
+
+            TMP_Text eff = CreateText("Efficiency", root.transform, "0.0%", 110f, theme.HeadingFont, theme.Ink,
+                new Vector2(0f, 680f), new Vector2(600f, 140f));
+
+            var newBest = InstantiateUi<Sticker>($"{PrefabDir}/Sticker.prefab", root.transform);
+            SetRect(newBest.GetComponent<RectTransform>(), new Vector2(240f, 770f), new Vector2(220f, 56f));
+            newBest.SetText("NEW BEST!", 3.0f);
+            newBest.ApplyTheme(theme, theme.Green);
+
+            var starImgs = new Image[3];
+            var starRects = new RectTransform[3];
+            for (int i = 0; i < 3; i++)
+            {
+                var sGo = new GameObject($"Star_{i}", typeof(RectTransform));
+                sGo.transform.SetParent(root.transform, false);
+                starRects[i] = sGo.GetComponent<RectTransform>();
+                SetRect(starRects[i], new Vector2(-130f + i * 130f, 520f), new Vector2(90f, 90f));
+                starImgs[i] = sGo.AddComponent<Image>();
+                starImgs[i].color = theme.Amber;
+            }
+
+            var bars = new ResultsScreen.BreakdownBarRow[5];
+            for (int i = 0; i < 5; i++)
+            {
+                float y = 340f - i * 100f;
+                var bgGo = new GameObject($"BarBg_{i}", typeof(RectTransform));
+                bgGo.transform.SetParent(root.transform, false);
+                SetRect(bgGo.GetComponent<RectTransform>(), new Vector2(-60f, y), new Vector2(560f, 36f));
+                bgGo.AddComponent<Image>().color = theme.Ink;
+
+                var fillGo = new GameObject("Fill", typeof(RectTransform));
+                fillGo.transform.SetParent(bgGo.transform, false);
+                var fillRect = fillGo.GetComponent<RectTransform>();
+                fillRect.anchorMin = Vector2.zero;
+                fillRect.anchorMax = Vector2.one;
+                fillRect.offsetMin = new Vector2(4f, 4f);
+                fillRect.offsetMax = new Vector2(-4f, -4f);
+                var fillImg = fillGo.AddComponent<Image>();
+                fillImg.color = theme.Blue;
+                fillImg.type = Image.Type.Filled;
+                fillImg.fillMethod = Image.FillMethod.Horizontal;
+
+                TMP_Text val = CreateText($"BarLabel_{i}", root.transform, "TERM: 100%", 24f, theme.BodyFont, theme.Ink,
+                    new Vector2(-60f, y + 34f), new Vector2(560f, 32f));
+
+                var wSticker = InstantiateUi<Sticker>($"{PrefabDir}/Sticker.prefab", root.transform);
+                SetRect(wSticker.GetComponent<RectTransform>(), new Vector2(320f, y), new Vector2(150f, 48f));
+                wSticker.SetText("W:25%", i % 2 == 0 ? -2f : 2f);
+                wSticker.ApplyTheme(theme, theme.Amber);
+
+                bars[i] = new ResultsScreen.BreakdownBarRow
+                {
+                    FillImage = fillImg,
+                    ValueLabel = val,
+                    WeightSticker = wSticker
+                };
+            }
+
+            TMP_Text hint = CreateText("Hint", root.transform, "", 28f, theme.BodyFont, theme.Ink,
+                new Vector2(0f, -240f), new Vector2(860f, 120f));
+
+            BrutalButton compare = CreateButton(root.transform, theme, "COMPARE", theme.Blue, theme.Cream,
+                new Vector2(0f, -420f), new Vector2(600f, 96f));
+            BrutalButton retry = CreateButton(root.transform, theme, "RETRY", theme.Cream, theme.Ink,
+                new Vector2(-210f, -560f), new Vector2(340f, 100f));
+            BrutalButton next = CreateButton(root.transform, theme, "NEXT", theme.Green, theme.Ink,
+                new Vector2(210f, -560f), new Vector2(340f, 100f));
+
+            screen.Configure(manager, eff, newBest, starImgs, starRects, bars, hint, retry, next, compare);
+            return root;
+        }
+
+        private static GameObject BuildCompare(Transform parent, ThemeConfig theme, ScreenManager manager)
+        {
+            GameObject root = CreateScreenRoot("CompareScreen", parent, theme.Cream);
+            var screen = root.AddComponent<CompareScreen>();
+
+            BrutalButton back = CreateButton(root.transform, theme, "BACK", theme.Cream, theme.Ink,
+                new Vector2(-340f, 780f), new Vector2(200f, 72f));
+            CreateText("Heading", root.transform, "COMPARE ROUTES", 56f, theme.HeadingFont, theme.Ink,
+                new Vector2(80f, 780f), new Vector2(600f, 80f));
+
+            var mapPanel = InstantiateUi<BrutalPanel>($"{PrefabDir}/BrutalPanel.prefab", root.transform);
+            SetRect(mapPanel.GetComponent<RectTransform>(), new Vector2(0f, 360f), new Vector2(560f, 560f));
+            mapPanel.ApplyTheme(theme, theme.Cream);
+
+            var rawGo = new GameObject("OverlayMap", typeof(RectTransform));
+            rawGo.transform.SetParent(mapPanel.transform, false);
+            SetRect(rawGo.GetComponent<RectTransform>(), Vector2.zero, new Vector2(512f, 512f));
+            var rawImg = rawGo.AddComponent<RawImage>();
+
+            BrutalButton toggleYou = CreateButton(root.transform, theme, "YOU: ON", theme.Blue, theme.Cream,
+                new Vector2(-200f, 10f), new Vector2(340f, 80f));
+            BrutalButton toggleRef = CreateButton(root.transform, theme, "A*: ON", theme.Green, theme.Ink,
+                new Vector2(200f, 10f), new Vector2(340f, 80f));
+
+            var rows = new CompareScreen.MetricRowWidgets[4];
+            for (int i = 0; i < 4; i++)
+            {
+                float y = -140f - i * 110f;
+                TMP_Text pLbl = CreateText($"Player_{i}", root.transform, "L: 0", 30f, theme.BodyFont, theme.Ink,
+                    new Vector2(-270f, y), new Vector2(240f, 50f));
+                TMP_Text rLbl = CreateText($"Ref_{i}", root.transform, "L*: 0", 30f, theme.BodyFont, theme.Ink,
+                    new Vector2(-20f, y), new Vector2(240f, 50f));
+
+                var chipGo = new GameObject($"DeltaChip_{i}", typeof(RectTransform));
+                chipGo.transform.SetParent(root.transform, false);
+                SetRect(chipGo.GetComponent<RectTransform>(), new Vector2(260f, y), new Vector2(220f, 56f));
+                var chipImg = chipGo.AddComponent<Image>();
+                chipImg.color = theme.Green;
+                TMP_Text chipLbl = CreateText("Delta", chipGo.transform, "0.0", 28f, theme.HeadingFont, theme.Ink,
+                    Vector2.zero, new Vector2(200f, 48f));
+
+                rows[i] = new CompareScreen.MetricRowWidgets
+                {
+                    PlayerLabel = pLbl,
+                    RefLabel = rLbl,
+                    DeltaChipBg = chipImg,
+                    DeltaChipLabel = chipLbl
+                };
+            }
+
+            screen.Configure(manager, rawImg, toggleYou, toggleRef, rows, back);
             return root;
         }
 
