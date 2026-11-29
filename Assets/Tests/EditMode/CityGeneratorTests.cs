@@ -25,6 +25,8 @@ namespace AirSketch.Tests.EditMode
         [TestCase(CityGenerator.ArchetypePeninsulaCoast)]
         [TestCase(CityGenerator.ArchetypeRadialAxis)]
         [TestCase(CityGenerator.ArchetypeRadialStar)]
+        [TestCase(CityGenerator.ArchetypeIrregularRiver)]
+        [TestCase(CityGenerator.ArchetypeManhattanGridPark)]
         public void Generate_SameSeed_ProducesIdenticalCity(string archetypeId)
         {
             var p = new GenParams(
@@ -74,6 +76,8 @@ namespace AirSketch.Tests.EditMode
         [TestCase(CityGenerator.ArchetypePeninsulaCoast)]
         [TestCase(CityGenerator.ArchetypeRadialAxis)]
         [TestCase(CityGenerator.ArchetypeRadialStar)]
+        [TestCase(CityGenerator.ArchetypeIrregularRiver)]
+        [TestCase(CityGenerator.ArchetypeManhattanGridPark)]
         public void Generate_FiftySeeds_AllSolvableWithValidPadsAndMinRouteLength(string archetypeId)
         {
             var p = new GenParams(
@@ -109,6 +113,54 @@ namespace AirSketch.Tests.EditMode
                     PathMetrics metrics = PathMetrics.Measure(path, physics, city.WindDirection, clear);
                     Assert.That(metrics.Length, Is.GreaterThanOrEqualTo(p.MinRouteLength),
                         $"Archetype {archetypeId} seed {seed} drone {d} route too short: {metrics.Length}");
+                }
+            }
+        }
+
+        [TestCase(CityGenerator.ArchetypeOrganicGridParks)]
+        [TestCase(CityGenerator.ArchetypePeninsulaCoast)]
+        [TestCase(CityGenerator.ArchetypeRadialAxis)]
+        [TestCase(CityGenerator.ArchetypeRadialStar)]
+        [TestCase(CityGenerator.ArchetypeIrregularRiver)]
+        [TestCase(CityGenerator.ArchetypeManhattanGridPark)]
+        public void ReferenceMetrics_FiftySeeds_PositiveAndDeterministic(string archetypeId)
+        {
+            var p = new GenParams(
+                mapSize: new GridPos(45, 45),
+                drones: 1,
+                minRouteLength: 22f,
+                noFlyZones: 2,
+                buildingDensity: 0.30f,
+                windDirection: Vec2.Right,
+                windStrength: 0.25f,
+                archetypeId: archetypeId);
+            var physics = new PhysicsConfig();
+            var breeze = PhysicsConfig.GetPreset("breeze");
+
+            for (int seed = 1; seed <= 50; seed++)
+            {
+                CityData city = CityGenerator.Generate(p, seed, physics);
+                ReferenceMetrics r1 = ReferenceMetrics.Compute(city, physics, breeze, p.SafetyMargin);
+                ReferenceMetrics r2 = ReferenceMetrics.Compute(city, physics, breeze, p.SafetyMargin);
+
+                Assert.That(r1.Count, Is.EqualTo(p.Drones));
+                Assert.That(r2.Count, Is.EqualTo(p.Drones));
+
+                for (int d = 0; d < r1.Count; d++)
+                {
+                    DroneReferenceMetrics m1 = r1[d];
+                    DroneReferenceMetrics m2 = r2[d];
+
+                    Assert.That(m1.Length, Is.GreaterThan(0f));
+                    Assert.That(m1.Time, Is.GreaterThan(0f));
+                    Assert.That(m1.Energy, Is.GreaterThan(0f));
+                    Assert.That(m1.Turns, Is.GreaterThanOrEqualTo(0));
+                    Assert.That(m1.Path.Count, Is.GreaterThanOrEqualTo(2));
+
+                    Assert.That(m1.Length, Is.EqualTo(m2.Length));
+                    Assert.That(m1.Time, Is.EqualTo(m2.Time));
+                    Assert.That(m1.Turns, Is.EqualTo(m2.Turns));
+                    Assert.That(m1.Energy, Is.EqualTo(m2.Energy));
                 }
             }
         }
