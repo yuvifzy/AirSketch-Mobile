@@ -2,6 +2,7 @@ using System.IO;
 using AirSketch.App;
 using AirSketch.UI;
 using AirSketch.UI.Screens;
+using AirSketch.View;
 using TMPro;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -35,7 +36,7 @@ namespace AirSketch.Editor
 
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
-            // 1. Camera
+            // 1. Camera & Light
             var camGo = new GameObject("Main Camera");
             camGo.tag = "MainCamera";
             var cam = camGo.AddComponent<Camera>();
@@ -43,6 +44,21 @@ namespace AirSketch.Editor
             cam.backgroundColor = theme.Cream;
             cam.orthographic = true;
             camGo.AddComponent<AudioListener>();
+            var camFitter = camGo.AddComponent<TopDownCameraFitter>();
+
+            var lightGo = new GameObject("Directional Light");
+            var light = lightGo.AddComponent<Light>();
+            light.type = LightType.Directional;
+            light.intensity = 1.0f;
+            lightGo.transform.rotation = Quaternion.Euler(50f, -30f, 0f);
+
+            // 1b. Gameplay World Root (CityView + Pointer + Drawer + Playback)
+            var worldGo = new GameObject("GameplayWorld");
+            var cityView = worldGo.AddComponent<CityView>();
+            var pointer = worldGo.AddComponent<Map2DPointer>();
+            pointer.Initialize(cam, worldGo.transform);
+            var drawer = worldGo.AddComponent<PathDrawingController>();
+            var playback = worldGo.AddComponent<SimulationPlayback>();
 
             // 2. EventSystem (Input System)
             var esGo = new GameObject("EventSystem");
@@ -61,11 +77,12 @@ namespace AirSketch.Editor
 
             var manager = canvasGo.AddComponent<ScreenManager>();
 
-            var roots = new GameObject[8];
+            var roots = new GameObject[9];
             roots[(int)ScreenId.Splash] = BuildSplash(canvasGo.transform, theme, manager);
             roots[(int)ScreenId.Home] = BuildHome(canvasGo.transform, theme, manager);
             roots[(int)ScreenId.LevelSelect] = BuildLevelSelect(canvasGo.transform, theme, manager);
             roots[(int)ScreenId.Briefing] = BuildBriefing(canvasGo.transform, theme, manager);
+            roots[(int)ScreenId.Gameplay] = BuildGameplayHud(canvasGo.transform, theme, out GameplayHudView hud, out BrutalButton launchBtn);
             roots[(int)ScreenId.Settings] = BuildSettings(canvasGo.transform, theme, manager);
             roots[(int)ScreenId.Learn] = BuildLearn(canvasGo.transform, theme, manager);
             roots[(int)ScreenId.Results] = BuildResults(canvasGo.transform, theme, manager);
@@ -73,6 +90,9 @@ namespace AirSketch.Editor
 
             var toast = InstantiateUi<Toast>($"{PrefabDir}/Toast.prefab", canvasGo.transform);
             manager.Configure(theme, toast, roots);
+
+            var session = canvasGo.AddComponent<GameplaySessionController>();
+            session.Configure(manager, worldGo, cityView, camFitter, pointer, drawer, playback, hud, launchBtn);
 
             string dir = Path.GetDirectoryName(ScenePath);
             if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
@@ -378,6 +398,132 @@ namespace AirSketch.Editor
 
             screen.Configure(manager, rawImg, toggleYou, toggleRef, rows, back);
             return root;
+        }
+
+        private static GameObject BuildGameplayHud(
+            Transform parent,
+            ThemeConfig theme,
+            out GameplayHudView hud,
+            out BrutalButton launchBtn)
+        {
+            var root = new GameObject("GameplayScreen", typeof(RectTransform));
+            root.transform.SetParent(parent, false);
+            var rootRect = root.GetComponent<RectTransform>();
+            rootRect.anchorMin = Vector2.zero;
+            rootRect.anchorMax = Vector2.one;
+            rootRect.offsetMin = Vector2.zero;
+            rootRect.offsetMax = Vector2.zero;
+
+            hud = root.AddComponent<GameplayHudView>();
+
+            // Efficiency Gauge
+            var gaugeGo = new GameObject("EfficiencyGauge", typeof(RectTransform));
+            gaugeGo.transform.SetParent(root.transform, false);
+            SetRect(gaugeGo.GetComponent<RectTransform>(), new Vector2(-260f, 790f), new Vector2(340f, 190f));
+            AddBand(gaugeGo.transform, "BandRed", theme.Red, new Vector2(-120f, -20f), new Vector2(72f, 20f));
+            AddBand(gaugeGo.transform, "BandAmber", theme.Amber, new Vector2(-40f, 10f), new Vector2(72f, 20f));
+            AddBand(gaugeGo.transform, "BandGreen", theme.Green, new Vector2(40f, 10f), new Vector2(72f, 20f));
+            AddBand(gaugeGo.transform, "BandBlue", theme.Blue, new Vector2(120f, -20f), new Vector2(72f, 20f));
+
+            var needleGo = new GameObject("Needle", typeof(RectTransform));
+            needleGo.transform.SetParent(gaugeGo.transform, false);
+            var needleRect = needleGo.GetComponent<RectTransform>();
+            needleRect.anchorMin = new Vector2(0.5f, 0.25f);
+            needleRect.anchorMax = new Vector2(0.5f, 0.25f);
+            needleRect.pivot = new Vector2(0.5f, 0f);
+            needleRect.anchoredPosition = Vector2.zero;
+            needleRect.sizeDelta = new Vector2(10f, 84f);
+            needleGo.AddComponent<Image>().color = theme.Ink;
+
+            TMP_Text effVal = CreateText("EfficiencyLabel", gaugeGo.transform, "0.0%", 36f, theme.HeadingFont, theme.Ink,
+                new Vector2(0f, -68f), new Vector2(220f, 48f));
+            var gauge = gaugeGo.AddComponent<EfficiencyGauge>();
+            gauge.Configure(needleRect, effVal);
+
+            // Weather & Wind
+            var weatherSticker = InstantiateUi<Sticker>($"{PrefabDir}/Sticker.prefab", root.transform);
+            SetRect(weatherSticker.GetComponent<RectTransform>(), new Vector2(240f, 820f), new Vector2(280f, 60f));
+            weatherSticker.SetText("CLEAR", -2.5f);
+            weatherSticker.ApplyTheme(theme, theme.Amber);
+
+            var windGo = new GameObject("WindArrow", typeof(RectTransform));
+            windGo.transform.SetParent(root.transform, false);
+            var windRect = windGo.GetComponent<RectTransform>();
+            SetRect(windRect, new Vector2(430f, 820f), new Vector2(64f, 24f));
+            windGo.AddComponent<Image>().color = theme.Ink;
+
+            // Battery bars
+            Color[] droneCols = { theme.Blue, theme.Green, theme.Amber };
+            var batteryRoots = new GameObject[3];
+            var batteryFills = new Image[3];
+            for (int i = 0; i < 3; i++)
+            {
+                var bgGo = new GameObject($"BatteryBar_{i}", typeof(RectTransform));
+                bgGo.transform.SetParent(root.transform, false);
+                SetRect(bgGo.GetComponent<RectTransform>(), new Vector2(260f, 735f - i * 32f), new Vector2(320f, 20f));
+                bgGo.AddComponent<Image>().color = theme.Ink;
+
+                var fillGo = new GameObject("Fill", typeof(RectTransform));
+                fillGo.transform.SetParent(bgGo.transform, false);
+                var fillRect = fillGo.GetComponent<RectTransform>();
+                fillRect.anchorMin = Vector2.zero;
+                fillRect.anchorMax = Vector2.one;
+                fillRect.offsetMin = new Vector2(3f, 3f);
+                fillRect.offsetMax = new Vector2(-3f, -3f);
+                var fillImg = fillGo.AddComponent<Image>();
+                fillImg.color = droneCols[i];
+                fillImg.type = Image.Type.Filled;
+                fillImg.fillMethod = Image.FillMethod.Horizontal;
+                fillImg.fillAmount = 1f;
+
+                batteryRoots[i] = bgGo;
+                batteryFills[i] = fillImg;
+            }
+
+            // Drone chips + Delay slider + Action buttons
+            var chips = new BrutalButton[3];
+            for (int i = 0; i < 3; i++)
+            {
+                chips[i] = CreateButton(root.transform, theme, $"D{i + 1}", droneCols[i], theme.Cream,
+                    new Vector2(-280f + i * 160f, -640f), new Vector2(140f, 68f));
+            }
+
+            var delayPanel = new GameObject("DelayPanel", typeof(RectTransform));
+            delayPanel.transform.SetParent(root.transform, false);
+            SetRect(delayPanel.GetComponent<RectTransform>(), new Vector2(220f, -640f), new Vector2(380f, 80f));
+            TMP_Text delayLabel = CreateText("DelayLabel", delayPanel.transform, "Delay D1: 0.0s", 24f, theme.BodyFont, theme.Ink,
+                new Vector2(0f, 22f), new Vector2(360f, 32f));
+            Slider delaySlider = CreateSlider(delayPanel.transform, theme, new Vector2(0f, -16f), new Vector2(340f, 30f));
+            delaySlider.maxValue = 5f;
+            delaySlider.value = 0f;
+
+            BrutalButton undoBtn = CreateButton(root.transform, theme, "UNDO", theme.Cream, theme.Ink,
+                new Vector2(-320f, -780f), new Vector2(220f, 92f));
+            BrutalButton clearBtn = CreateButton(root.transform, theme, "CLEAR", theme.Amber, theme.Ink,
+                new Vector2(-70f, -780f), new Vector2(220f, 92f));
+            launchBtn = CreateButton(root.transform, theme, "LAUNCH", theme.Green, theme.Ink,
+                new Vector2(240f, -780f), new Vector2(340f, 100f));
+
+            BrutalButton s1x = CreateButton(root.transform, theme, "1X", theme.Blue, theme.Cream,
+                new Vector2(-260f, -900f), new Vector2(180f, 74f));
+            BrutalButton s2x = CreateButton(root.transform, theme, "2X", theme.Blue, theme.Cream,
+                new Vector2(-40f, -900f), new Vector2(180f, 74f));
+            BrutalButton skipBtn = CreateButton(root.transform, theme, "SKIP", theme.Amber, theme.Ink,
+                new Vector2(220f, -900f), new Vector2(240f, 74f));
+
+            hud.Configure(theme, gauge, weatherSticker, windRect,
+                batteryFills, batteryRoots, chips, delayPanel, delaySlider, delayLabel,
+                undoBtn, clearBtn, launchBtn, s1x, s2x, skipBtn);
+
+            return root;
+        }
+
+        private static void AddBand(Transform parent, string name, Color col, Vector2 pos, Vector2 size)
+        {
+            var go = new GameObject(name, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            SetRect(go.GetComponent<RectTransform>(), pos, size);
+            go.AddComponent<Image>().color = col;
         }
 
         // ── Helpers ───────────────────────────────────────────────────────────
