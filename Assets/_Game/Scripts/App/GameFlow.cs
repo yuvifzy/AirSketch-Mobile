@@ -1,0 +1,183 @@
+using System;
+using System.Collections.Generic;
+using AirSketch.Sim.City;
+using AirSketch.Sim.Core;
+using AirSketch.Sim.Pathing;
+using AirSketch.Sim.Scoring;
+using AirSketch.Sim.Simulator;
+
+namespace AirSketch.App
+{
+    public enum GameState
+    {
+        Menu,
+        Briefing,
+        Planning,
+        Simulating,
+        Results,
+        Compare
+    }
+
+    /// <summary>
+    /// Pure C# game flow state machine (Menu -> Briefing -> Planning -> Simulating -> Results -> Compare)
+    /// wired to <see cref="LevelLoader"/>, <see cref="CityGenerator"/>, <see cref="Simulator"/>,
+    /// <see cref="CostFunction"/>, <see cref="HintEngine"/>, and <see cref="SaveService"/>.
+    /// </summary>
+    public sealed class GameFlow
+    {
+        private readonly SaveService _saveService;
+        private readonly Func<int, LevelDef> _levelProvider;
+        private readonly PhysicsConfig _physics;
+        private readonly ScoreConfig _scoreConfig;
+
+        public GameState State { get; private set; } = GameState.Menu;
+        public SaveData SaveData { get; private set; }
+        public LevelDef SelectedLevel { get; private set; }
+        public bool UseArMode { get; private set; }
+        public CityData CurrentCity { get; private set; }
+        public ReferenceMetrics ReferenceMetrics { get; private set; }
+        public PhysicsConfig.WeatherPreset CurrentWeather { get; private set; }
+        public IReadOnlyList<IReadOnlyList<Vec2>> DrawnPaths { get; private set; }
+        public float[] LaunchDelays { get; private set; }
+        public ScoreResult LastScore { get; private set; }
+        public HintResult LastHint { get; private set; }
+
+        public event Action<GameState, GameState> OnStateChanged;
+
+        public GameFlow(
+            SaveService saveService,
+            Func<int, LevelDef> levelProvider = null,
+            PhysicsConfig physics = null,
+            ScoreConfig scoreConfig = null)
+        {
+            _saveService = saveService ?? throw new ArgumentNullException(nameof(saveService));
+            _levelProvider = levelProvider ?? LevelLoader.Load;
+            _physics = physics ?? new PhysicsConfig();
+            _scoreConfig = scoreConfig ?? new ScoreConfig();
+
+            SaveData = _saveService.Load();
+        }
+
+        public void SelectLevel(int levelId, bool useArMode = false)
+        {
+            if (State != GameState.Menu && State != GameState.Results && State != GameState.Compare)
+                throw new InvalidOperationException($"Cannot select level from state {State}.");
+
+            if (!SaveData.IsLevelUnlocked(levelId))
+                throw new InvalidOperationException($"Level {levelId} is locked.");
+
+            SelectedLevel = _levelProvider(levelId);
+            UseArMode = useArMode;
+            TransitionTo(GameState.Briefing);
+        }
+
+        public void StartPlanning()
+        {
+            if (State != GameState.Briefing)
+                throw new InvalidOperationException($"Cannot start planning from state {State}.");
+            if (SelectedLevel == null)
+                throw new InvalidOperationException("No level selected.");
+
+            GenParams genParams = LevelLoader.ToGenParams(SelectedLevel);
+            CurrentWeather = PhysicsConfig.GetPreset(
+                string.IsNullOrEmpty(SelectedLevel.Weather) ? "clear" : SelectedLevel.Weather);
+
+            CurrentCity = CityGenerator.Generate(genParams, SelectedLevel.Seed, _physics);
+            ReferenceMetrics = ReferenceMetrics.Compute(
+                CurrentCity, _physics, CurrentWeather, genParams.SafetyMargin);
+
+            DrawnPaths = null;
+            LaunchDelays = new float[CurrentCity.Drones.Count];
+            LastScore = null;
+            TransitionTo(GameState.Planning);
+        }
+
+        public void StartSimulation(IReadOnlyList<IReadOnlyList<Vec2>> paths, float[] launchDelays = null)
+        {
+            if (State != GameState.Planning)
+                throw new InvalidOperationException($"Cannot start simulation from state {State}.");
+            if (paths == null || paths.Count != CurrentCity.Drones.Count)
+                throw new ArgumentException("Path count must match drone count.", nameof(paths));
+
+            DrawnPaths = paths;
+            LaunchDelays = launchDelays ?? new float[CurrentCity.Drones.Count];
+            TransitionTo(GameState.Simulating);
+        }
+
+        public ScoreResult RunSimulationToCompletion()
+        {
+            if (State != GameState.Simulating)
+                throw new InvalidOperationException($"Cannot run simulation from state {State}.");
+
+            int count = CurrentCity.Drones.Count;
+            var capacities = new float[count];
+            for (int i = 0; i < count; i++)
+                capacities[i] = SelectedLevel.BatteryMargin * ReferenceMetrics[i].Energy;
+
+            var sim = new Simulator(
+                CurrentCity, DrawnPaths, capacities, LaunchDelays, _physics, CurrentWeather);
+            IReadOnlyList<SimResult> results = sim.RunToCompletion();
+
+            return CompleteSimulation(results, sim.NearMissCount, sim.CongestionIndex);
+        }
+
+        public ScoreResult CompleteSimulation(
+            IReadOnlyList<SimResult> simResults,
+            int nearMissCount,
+            float congestionIndex)
+        {
+            if (State != GameState.Simulating)
+                throw new InvalidOperationException($"Cannot complete simulation from state {State}.");
+
+            ScoreResult score = CostFunction.Evaluate(
+                simResults, ReferenceMetrics, nearMissCount, congestionIndex, _scoreConfig);
+
+            var refArray = new DroneReferenceMetrics[ReferenceMetrics.Count];
+            for (int i = 0; i < refArray.Length; i++)
+                refArray[i] = ReferenceMetrics[i];
+
+            LastScore = score;
+            LastHint = HintEngine.PickHint(
+                score, simResults, refArray, nearMissCount, congestionIndex, _scoreConfig);
+
+            _saveService.RecordRun(SaveData, SelectedLevel.Id, score, SelectedLevel.LearnCardId);
+            _saveService.Save(SaveData);
+
+            TransitionTo(GameState.Results);
+            return score;
+        }
+
+        public void OpenCompare()
+        {
+            if (State != GameState.Results)
+                throw new InvalidOperationException($"Cannot open compare from state {State}.");
+            TransitionTo(GameState.Compare);
+        }
+
+        public void BackToResults()
+        {
+            if (State != GameState.Compare)
+                throw new InvalidOperationException($"Cannot return to results from state {State}.");
+            TransitionTo(GameState.Results);
+        }
+
+        public void RetryLevel()
+        {
+            if (State != GameState.Results && State != GameState.Compare)
+                throw new InvalidOperationException($"Cannot retry from state {State}.");
+            TransitionTo(GameState.Planning);
+        }
+
+        public void ReturnToMenu()
+        {
+            TransitionTo(GameState.Menu);
+        }
+
+        private void TransitionTo(GameState next)
+        {
+            GameState prev = State;
+            State = next;
+            OnStateChanged?.Invoke(prev, next);
+        }
+    }
+}
