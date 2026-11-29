@@ -228,6 +228,7 @@ namespace AirSketch.Tests.EditMode
             grid.IsBlocked(a, 0.4f);
             grid.DistanceToNearestHazard(a);
             grid.SegmentIntersectsHazard(a, b, 0.4f);
+            grid.HazardKindAt(a, out _);
 
             long before = GC.GetAllocatedBytesForCurrentThread();
             for (int i = 0; i < 100; i++)
@@ -235,10 +236,97 @@ namespace AirSketch.Tests.EditMode
                 grid.IsBlocked(a, 0.4f);
                 grid.DistanceToNearestHazard(a);
                 grid.SegmentIntersectsHazard(a, b, 0.4f);
+                grid.HazardKindAt(a, out _);
             }
             long after = GC.GetAllocatedBytesForCurrentThread();
 
             Assert.That(after - before, Is.EqualTo(0));
+        }
+
+        // ── HazardKindAt ──────────────────────────────────────────────────────
+
+        [Test]
+        public void HazardKindAt_FreeSpace_ReturnsNone()
+        {
+            var grid = new HazardGrid(MakeTestCity());
+            Assert.That(grid.HazardKindAt(new Vec2(5f, 5f), out int zoneTypeId), Is.EqualTo(HazardKind.None));
+            Assert.That(zoneTypeId, Is.EqualTo(-1));
+        }
+
+        [Test]
+        public void HazardKindAt_InsideBuilding_ReturnsBuilding()
+        {
+            var grid = new HazardGrid(MakeTestCity());
+            Assert.That(grid.HazardKindAt(new Vec2(12f, 13f), out int zoneTypeId), Is.EqualTo(HazardKind.Building));
+            Assert.That(zoneTypeId, Is.EqualTo(-1));
+        }
+
+        [Test]
+        public void HazardKindAt_InsideNoFlyZones_ReturnsNoFlyZoneWithTypeId()
+        {
+            var grid = new HazardGrid(MakeTestCity());
+
+            Assert.That(grid.HazardKindAt(new Vec2(25f, 25f), out int circleTypeId), Is.EqualTo(HazardKind.NoFlyZone));
+            Assert.That(circleTypeId, Is.EqualTo(1));
+
+            Assert.That(grid.HazardKindAt(new Vec2(32f, 7f), out int rectTypeId), Is.EqualTo(HazardKind.NoFlyZone));
+            Assert.That(rectTypeId, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void HazardKindAt_OutsideMap_ReturnsOutOfBounds()
+        {
+            var grid = new HazardGrid(MakeTestCity());
+            Assert.That(grid.HazardKindAt(new Vec2(-0.1f, 5f)), Is.EqualTo(HazardKind.OutOfBounds));
+            Assert.That(grid.HazardKindAt(new Vec2(40.1f, 5f)), Is.EqualTo(HazardKind.OutOfBounds));
+            Assert.That(grid.HazardKindAt(new Vec2(5f, -0.1f)), Is.EqualTo(HazardKind.OutOfBounds));
+            Assert.That(grid.HazardKindAt(new Vec2(5f, 40.1f)), Is.EqualTo(HazardKind.OutOfBounds));
+        }
+
+        // ── Additional edge cases ─────────────────────────────────────────────
+
+        [Test]
+        public void SegmentIntersectsHazard_GrazingRectCornerExactTouch_ReturnsTrue()
+        {
+            var grid = new HazardGrid(MakeTestCity());
+            // Building [10, 15] x [10, 16]. Horizontal segment at y = 9.6 from x = 8 to x = 12
+            // has exact distance 0.4 to bottom edge y = 10 -> radius 0.4 touches edge.
+            Assert.That(grid.SegmentIntersectsHazard(new Vec2(8f, 9.6f), new Vec2(12f, 9.6f), 0.4f), Is.True);
+        }
+
+        [Test]
+        public void SegmentIntersectsHazard_FullyInsideNoFlyZone_ReturnsTrue()
+        {
+            var grid = new HazardGrid(MakeTestCity());
+            // Fully inside circle zone (25, 25), r=3
+            Assert.That(grid.SegmentIntersectsHazard(new Vec2(24f, 25f), new Vec2(26f, 25f), 0.4f), Is.True);
+            // Fully inside rect zone [30, 34] x [5, 9]
+            Assert.That(grid.SegmentIntersectsHazard(new Vec2(31f, 6f), new Vec2(33f, 8f), 0.4f), Is.True);
+        }
+
+        [Test]
+        public void SegmentIntersectsHazard_DegenerateZeroLengthSegment_MatchesPointCheck()
+        {
+            var grid = new HazardGrid(MakeTestCity());
+            Assert.That(grid.SegmentIntersectsHazard(new Vec2(12f, 13f), new Vec2(12f, 13f), 0.4f), Is.True);
+            Assert.That(grid.SegmentIntersectsHazard(new Vec2(5f, 5f), new Vec2(5f, 5f), 0.4f), Is.False);
+        }
+
+        [Test]
+        public void SegmentIntersectsHazard_ExactlyOnMapBoundary_ZeroRadiusAllowedPositiveRadiusBlocked()
+        {
+            var grid = new HazardGrid(MakeTestCity());
+            Assert.That(grid.SegmentIntersectsHazard(new Vec2(0f, 5f), new Vec2(0f, 15f), 0f), Is.False);
+            Assert.That(grid.SegmentIntersectsHazard(new Vec2(0f, 5f), new Vec2(0f, 15f), 0.4f), Is.True);
+        }
+
+        [Test]
+        public void PointExactlyOnBuildingEdge_CountsAsBlocked()
+        {
+            var grid = new HazardGrid(MakeTestCity());
+            // Building [10, 15] x [10, 16]; point (10, 13) is on the left edge.
+            Assert.That(grid.IsBlocked(new Vec2(10f, 13f), 0f), Is.True);
+            Assert.That(grid.HazardKindAt(new Vec2(10f, 13f)), Is.EqualTo(HazardKind.Building));
         }
     }
 }
