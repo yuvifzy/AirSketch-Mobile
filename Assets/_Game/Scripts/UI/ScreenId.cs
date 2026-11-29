@@ -6,6 +6,7 @@ namespace AirSketch.UI
         Home,
         LevelSelect,
         Briefing,
+        Gameplay,
         Settings,
         Learn,
         Results,

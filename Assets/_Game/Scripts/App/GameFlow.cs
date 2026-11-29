@@ -173,6 +173,11 @@ namespace AirSketch.App
             TransitionTo(GameState.Menu);
         }
 
+        public void ReplaceSaveData(SaveData data)
+        {
+            SaveData = data ?? throw new ArgumentNullException(nameof(data));
+        }
+
         private void TransitionTo(GameState next)
         {
             GameState prev = State;

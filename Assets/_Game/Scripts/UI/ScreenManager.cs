@@ -65,7 +65,7 @@ namespace AirSketch.UI
         {
             SaveData fresh = SaveService.CreateDefault();
             SaveService.Save(fresh);
-            GameFlow = new GameFlow(SaveService);
+            GameFlow.ReplaceSaveData(fresh);
             ShowToast("Progress reset", _theme != null ? _theme.Red : Color.red);
         }
     }
