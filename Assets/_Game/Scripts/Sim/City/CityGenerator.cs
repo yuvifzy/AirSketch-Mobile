@@ -9,14 +9,17 @@ namespace AirSketch.Sim.City
     /// <summary>
     /// Procedural city generator (Blueprint §6.1).
     /// Supports Bangalore (organic_grid_parks), Mumbai (peninsula_coast),
-    /// Delhi (radial_axis), and Paris (radial_star).
+    /// Delhi (radial_axis), Paris (radial_star), London (irregular_river),
+    /// and New York (manhattan_grid_park).
     /// </summary>
     public static class CityGenerator
     {
-        public const string ArchetypeOrganicGridParks = "organic_grid_parks";
-        public const string ArchetypePeninsulaCoast   = "peninsula_coast";
-        public const string ArchetypeRadialAxis       = "radial_axis";
-        public const string ArchetypeRadialStar       = "radial_star";
+        public const string ArchetypeOrganicGridParks  = "organic_grid_parks";
+        public const string ArchetypePeninsulaCoast    = "peninsula_coast";
+        public const string ArchetypeRadialAxis        = "radial_axis";
+        public const string ArchetypeRadialStar        = "radial_star";
+        public const string ArchetypeIrregularRiver    = "irregular_river";
+        public const string ArchetypeManhattanGridPark = "manhattan_grid_park";
 
         /// <summary>
         /// Generates a validated, deterministic <see cref="CityData"/> for <paramref name="genParams"/>
@@ -76,6 +79,16 @@ namespace AirSketch.Sim.City
                     minStreetStep = 7f;
                     maxStreetStep = 10.5f;
                     return true;
+                case ArchetypeIrregularRiver:
+                    overlay = LandmarkOverlay.London;
+                    minStreetStep = 7f;
+                    maxStreetStep = 12f;
+                    return true;
+                case ArchetypeManhattanGridPark:
+                    overlay = LandmarkOverlay.NewYork;
+                    minStreetStep = 7f;
+                    maxStreetStep = 9f;
+                    return true;
                 default:
                     overlay = null;
                     minStreetStep = 0f;
@@ -96,12 +109,18 @@ namespace AirSketch.Sim.City
             if (width < 12 || height < 12)
                 return null;
 
-            // 1. Street skeleton
-            List<float> xStreets = BuildStreetLines(2f, width - 2f, minStreetStep, maxStreetStep, rng.Fork(1));
-            List<float> yStreets = BuildStreetLines(2f, height - 2f, minStreetStep, maxStreetStep, rng.Fork(2));
-
-            // 2. Blocks (filtered by archetype landmark overlay)
-            List<RectF> blocks = BuildBlocks(xStreets, yStreets, width, height, overlay);
+            // 1. Street skeleton & 2. Blocks (filtered by archetype landmark overlay)
+            List<RectF> blocks;
+            if (genParams.ArchetypeId == ArchetypeManhattanGridPark)
+            {
+                blocks = BuildRotatedManhattanBlocks(width, height, minStreetStep, overlay);
+            }
+            else
+            {
+                List<float> xStreets = BuildStreetLines(2f, width - 2f, minStreetStep, maxStreetStep, rng.Fork(1));
+                List<float> yStreets = BuildStreetLines(2f, height - 2f, minStreetStep, maxStreetStep, rng.Fork(2));
+                blocks = BuildBlocks(xStreets, yStreets, width, height, overlay);
+            }
 
             // 3. 1–4 building rects per block according to density
             List<RectF> buildings = PopulateBuildings(blocks, genParams.BuildingDensity, rng.Fork(3));
@@ -178,6 +197,44 @@ namespace AirSketch.Sim.City
                     if (y1 - y0 < 3f) continue;
 
                     var block = new RectF(new Vec2(x0, y0), new Vec2(x1, y1));
+                    if (!OverlapsOverlay(block, width, height, overlay))
+                        blocks.Add(block);
+                }
+            }
+
+            return blocks;
+        }
+
+        private static List<RectF> BuildRotatedManhattanBlocks(
+            int width,
+            int height,
+            float gridStep,
+            LandmarkOverlay overlay)
+        {
+            const float angleRad = 29f * MathF.PI / 180f;
+            float cos = MathF.Cos(angleRad);
+            float sin = MathF.Sin(angleRad);
+            float cx = width * 0.5f;
+            float cy = height * 0.5f;
+            float halfW = gridStep * 0.34f;
+            float maxExtent = MathF.Sqrt(width * width + height * height) * 0.55f;
+
+            var blocks = new List<RectF>();
+            for (float u = -maxExtent; u <= maxExtent; u += gridStep)
+            {
+                for (float v = -maxExtent; v <= maxExtent; v += gridStep * 1.25f)
+                {
+                    float wx = cx + u * cos - v * sin;
+                    float wy = cy + u * sin + v * cos;
+
+                    if (wx - halfW < 2.5f || wx + halfW > width - 2.5f ||
+                        wy - halfW < 2.5f || wy + halfW > height - 2.5f)
+                        continue;
+
+                    var block = new RectF(
+                        new Vec2(wx - halfW, wy - halfW),
+                        new Vec2(wx + halfW, wy + halfW));
+
                     if (!OverlapsOverlay(block, width, height, overlay))
                         blocks.Add(block);
                 }
