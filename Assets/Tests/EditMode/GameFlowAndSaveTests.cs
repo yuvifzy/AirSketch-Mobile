@@ -173,6 +173,24 @@ namespace AirSketch.Tests.EditMode
             Assert.Throws<InvalidOperationException>(() => flow.StartPlanning());
             Assert.Throws<InvalidOperationException>(() => flow.OpenCompare());
         }
+
+        [Test]
+        public void GameFlow_SecondStartPlanning_ThrowsAndDoesNotCorruptState()
+        {
+            var svc = new SaveService(_tempDir);
+            var flow = new GameFlow(svc);
+
+            flow.SelectLevel(1, useArMode: false);
+            flow.StartPlanning();
+
+            var cityBefore = flow.CurrentCity;
+            var refsBefore = flow.ReferenceMetrics;
+
+            Assert.Throws<InvalidOperationException>(() => flow.StartPlanning());
+            Assert.That(flow.State, Is.EqualTo(GameState.Planning));
+            Assert.That(flow.CurrentCity, Is.SameAs(cityBefore));
+            Assert.That(flow.ReferenceMetrics, Is.SameAs(refsBefore));
+        }
     }
 }
 #endif
