@@ -336,13 +336,15 @@ namespace AirSketch.Editor
                 new Vector2(0f, -240f), new Vector2(860f, 120f));
 
             BrutalButton compare = CreateButton(root.transform, theme, "COMPARE", theme.Blue, theme.Cream,
-                new Vector2(0f, -420f), new Vector2(600f, 96f));
-            BrutalButton retry = CreateButton(root.transform, theme, "RETRY", theme.Cream, theme.Ink,
+                new Vector2(-170f, -420f), new Vector2(300f, 96f));
+            BrutalButton home = CreateButton(root.transform, theme, "HOME", theme.Cream, theme.Ink,
+                new Vector2(170f, -420f), new Vector2(300f, 96f));
+            BrutalButton retry = CreateButton(root.transform, theme, "RETRY", theme.Amber, theme.Ink,
                 new Vector2(-210f, -560f), new Vector2(340f, 100f));
             BrutalButton next = CreateButton(root.transform, theme, "NEXT", theme.Green, theme.Ink,
                 new Vector2(210f, -560f), new Vector2(340f, 100f));
 
-            screen.Configure(manager, eff, newBest, starImgs, starRects, bars, hint, retry, next, compare);
+            screen.Configure(manager, eff, newBest, starImgs, starRects, bars, hint, retry, next, compare, home);
             return root;
         }
 
@@ -416,14 +418,27 @@ namespace AirSketch.Editor
 
             hud = root.AddComponent<GameplayHudView>();
 
+            // Top bar anchored to top edge so it stays visible in any aspect ratio
+            var topBar = new GameObject("TopBar", typeof(RectTransform));
+            topBar.transform.SetParent(root.transform, false);
+            var topRect = topBar.GetComponent<RectTransform>();
+            topRect.anchorMin = new Vector2(0f, 1f);
+            topRect.anchorMax = new Vector2(1f, 1f);
+            topRect.pivot = new Vector2(0.5f, 1f);
+            topRect.anchoredPosition = new Vector2(0f, -12f);
+            topRect.sizeDelta = new Vector2(0f, 200f);
+
+            BrutalButton backBtn = CreateButton(topBar.transform, theme, "BACK", theme.Cream, theme.Ink,
+                new Vector2(-400f, -44f), new Vector2(160f, 68f));
+
             // Efficiency Gauge
             var gaugeGo = new GameObject("EfficiencyGauge", typeof(RectTransform));
-            gaugeGo.transform.SetParent(root.transform, false);
-            SetRect(gaugeGo.GetComponent<RectTransform>(), new Vector2(-260f, 790f), new Vector2(340f, 190f));
-            AddBand(gaugeGo.transform, "BandRed", theme.Red, new Vector2(-120f, -20f), new Vector2(72f, 20f));
-            AddBand(gaugeGo.transform, "BandAmber", theme.Amber, new Vector2(-40f, 10f), new Vector2(72f, 20f));
-            AddBand(gaugeGo.transform, "BandGreen", theme.Green, new Vector2(40f, 10f), new Vector2(72f, 20f));
-            AddBand(gaugeGo.transform, "BandBlue", theme.Blue, new Vector2(120f, -20f), new Vector2(72f, 20f));
+            gaugeGo.transform.SetParent(topBar.transform, false);
+            SetRect(gaugeGo.GetComponent<RectTransform>(), new Vector2(-120f, -92f), new Vector2(320f, 170f));
+            AddBand(gaugeGo.transform, "BandRed", theme.Red, new Vector2(-114f, -16f), new Vector2(68f, 18f));
+            AddBand(gaugeGo.transform, "BandAmber", theme.Amber, new Vector2(-38f, 10f), new Vector2(68f, 18f));
+            AddBand(gaugeGo.transform, "BandGreen", theme.Green, new Vector2(38f, 10f), new Vector2(68f, 18f));
+            AddBand(gaugeGo.transform, "BandBlue", theme.Blue, new Vector2(114f, -16f), new Vector2(68f, 18f));
 
             var needleGo = new GameObject("Needle", typeof(RectTransform));
             needleGo.transform.SetParent(gaugeGo.transform, false);
@@ -432,24 +447,24 @@ namespace AirSketch.Editor
             needleRect.anchorMax = new Vector2(0.5f, 0.25f);
             needleRect.pivot = new Vector2(0.5f, 0f);
             needleRect.anchoredPosition = Vector2.zero;
-            needleRect.sizeDelta = new Vector2(10f, 84f);
+            needleRect.sizeDelta = new Vector2(10f, 76f);
             needleGo.AddComponent<Image>().color = theme.Ink;
 
-            TMP_Text effVal = CreateText("EfficiencyLabel", gaugeGo.transform, "0.0%", 36f, theme.HeadingFont, theme.Ink,
-                new Vector2(0f, -68f), new Vector2(220f, 48f));
+            TMP_Text effVal = CreateText("EfficiencyLabel", gaugeGo.transform, "0.0%", 34f, theme.HeadingFont, theme.Ink,
+                new Vector2(0f, -62f), new Vector2(200f, 44f));
             var gauge = gaugeGo.AddComponent<EfficiencyGauge>();
             gauge.Configure(needleRect, effVal);
 
             // Weather & Wind
-            var weatherSticker = InstantiateUi<Sticker>($"{PrefabDir}/Sticker.prefab", root.transform);
-            SetRect(weatherSticker.GetComponent<RectTransform>(), new Vector2(240f, 820f), new Vector2(280f, 60f));
+            var weatherSticker = InstantiateUi<Sticker>($"{PrefabDir}/Sticker.prefab", topBar.transform);
+            SetRect(weatherSticker.GetComponent<RectTransform>(), new Vector2(230f, -44f), new Vector2(260f, 56f));
             weatherSticker.SetText("CLEAR", -2.5f);
             weatherSticker.ApplyTheme(theme, theme.Amber);
 
             var windGo = new GameObject("WindArrow", typeof(RectTransform));
-            windGo.transform.SetParent(root.transform, false);
+            windGo.transform.SetParent(topBar.transform, false);
             var windRect = windGo.GetComponent<RectTransform>();
-            SetRect(windRect, new Vector2(430f, 820f), new Vector2(64f, 24f));
+            SetRect(windRect, new Vector2(410f, -44f), new Vector2(60f, 22f));
             windGo.AddComponent<Image>().color = theme.Ink;
 
             // Battery bars
@@ -459,8 +474,8 @@ namespace AirSketch.Editor
             for (int i = 0; i < 3; i++)
             {
                 var bgGo = new GameObject($"BatteryBar_{i}", typeof(RectTransform));
-                bgGo.transform.SetParent(root.transform, false);
-                SetRect(bgGo.GetComponent<RectTransform>(), new Vector2(260f, 735f - i * 32f), new Vector2(320f, 20f));
+                bgGo.transform.SetParent(topBar.transform, false);
+                SetRect(bgGo.GetComponent<RectTransform>(), new Vector2(250f, -104f - i * 28f), new Vector2(300f, 18f));
                 bgGo.AddComponent<Image>().color = theme.Ink;
 
                 var fillGo = new GameObject("Fill", typeof(RectTransform));
@@ -480,40 +495,50 @@ namespace AirSketch.Editor
                 batteryFills[i] = fillImg;
             }
 
+            // Bottom bar anchored to bottom edge so it stays visible in any aspect ratio
+            var bottomBar = new GameObject("BottomBar", typeof(RectTransform));
+            bottomBar.transform.SetParent(root.transform, false);
+            var botRect = bottomBar.GetComponent<RectTransform>();
+            botRect.anchorMin = new Vector2(0f, 0f);
+            botRect.anchorMax = new Vector2(1f, 0f);
+            botRect.pivot = new Vector2(0.5f, 0f);
+            botRect.anchoredPosition = new Vector2(0f, 16f);
+            botRect.sizeDelta = new Vector2(0f, 270f);
+
             // Drone chips + Delay slider + Action buttons
             var chips = new BrutalButton[3];
             for (int i = 0; i < 3; i++)
             {
-                chips[i] = CreateButton(root.transform, theme, $"D{i + 1}", droneCols[i], theme.Cream,
-                    new Vector2(-280f + i * 160f, -640f), new Vector2(140f, 68f));
+                chips[i] = CreateButton(bottomBar.transform, theme, $"D{i + 1}", droneCols[i], theme.Cream,
+                    new Vector2(-280f + i * 160f, 224f), new Vector2(140f, 64f));
             }
 
             var delayPanel = new GameObject("DelayPanel", typeof(RectTransform));
-            delayPanel.transform.SetParent(root.transform, false);
-            SetRect(delayPanel.GetComponent<RectTransform>(), new Vector2(220f, -640f), new Vector2(380f, 80f));
+            delayPanel.transform.SetParent(bottomBar.transform, false);
+            SetRect(delayPanel.GetComponent<RectTransform>(), new Vector2(220f, 224f), new Vector2(380f, 76f));
             TMP_Text delayLabel = CreateText("DelayLabel", delayPanel.transform, "Delay D1: 0.0s", 24f, theme.BodyFont, theme.Ink,
-                new Vector2(0f, 22f), new Vector2(360f, 32f));
-            Slider delaySlider = CreateSlider(delayPanel.transform, theme, new Vector2(0f, -16f), new Vector2(340f, 30f));
+                new Vector2(0f, 20f), new Vector2(360f, 30f));
+            Slider delaySlider = CreateSlider(delayPanel.transform, theme, new Vector2(0f, -14f), new Vector2(340f, 28f));
             delaySlider.maxValue = 5f;
             delaySlider.value = 0f;
 
-            BrutalButton undoBtn = CreateButton(root.transform, theme, "UNDO", theme.Cream, theme.Ink,
-                new Vector2(-320f, -780f), new Vector2(220f, 92f));
-            BrutalButton clearBtn = CreateButton(root.transform, theme, "CLEAR", theme.Amber, theme.Ink,
-                new Vector2(-70f, -780f), new Vector2(220f, 92f));
-            launchBtn = CreateButton(root.transform, theme, "LAUNCH", theme.Green, theme.Ink,
-                new Vector2(240f, -780f), new Vector2(340f, 100f));
+            BrutalButton undoBtn = CreateButton(bottomBar.transform, theme, "UNDO", theme.Cream, theme.Ink,
+                new Vector2(-320f, 126f), new Vector2(220f, 88f));
+            BrutalButton clearBtn = CreateButton(bottomBar.transform, theme, "CLEAR", theme.Amber, theme.Ink,
+                new Vector2(-70f, 126f), new Vector2(220f, 88f));
+            launchBtn = CreateButton(bottomBar.transform, theme, "LAUNCH", theme.Green, theme.Ink,
+                new Vector2(240f, 126f), new Vector2(340f, 94f));
 
-            BrutalButton s1x = CreateButton(root.transform, theme, "1X", theme.Blue, theme.Cream,
-                new Vector2(-260f, -900f), new Vector2(180f, 74f));
-            BrutalButton s2x = CreateButton(root.transform, theme, "2X", theme.Blue, theme.Cream,
-                new Vector2(-40f, -900f), new Vector2(180f, 74f));
-            BrutalButton skipBtn = CreateButton(root.transform, theme, "SKIP", theme.Amber, theme.Ink,
-                new Vector2(220f, -900f), new Vector2(240f, 74f));
+            BrutalButton s1x = CreateButton(bottomBar.transform, theme, "1X", theme.Blue, theme.Cream,
+                new Vector2(-260f, 40f), new Vector2(180f, 68f));
+            BrutalButton s2x = CreateButton(bottomBar.transform, theme, "2X", theme.Blue, theme.Cream,
+                new Vector2(-40f, 40f), new Vector2(180f, 68f));
+            BrutalButton skipBtn = CreateButton(bottomBar.transform, theme, "SKIP", theme.Amber, theme.Ink,
+                new Vector2(220f, 40f), new Vector2(240f, 68f));
 
             hud.Configure(theme, gauge, weatherSticker, windRect,
                 batteryFills, batteryRoots, chips, delayPanel, delaySlider, delayLabel,
-                undoBtn, clearBtn, launchBtn, s1x, s2x, skipBtn);
+                backBtn, undoBtn, clearBtn, launchBtn, s1x, s2x, skipBtn);
 
             return root;
         }

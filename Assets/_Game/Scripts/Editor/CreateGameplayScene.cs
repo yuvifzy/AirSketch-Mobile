@@ -172,7 +172,7 @@ namespace AirSketch.Editor
 
             hud.Configure(theme, gauge, weatherSticker, windRect,
                 batteryFills, batteryRoots, chips, delayPanel, delaySlider, delayLabel,
-                undoBtn, clearBtn, launchBtn, s1x, s2x, skipBtn);
+                null, undoBtn, clearBtn, launchBtn, s1x, s2x, skipBtn);
 
             var binder = canvasGo.AddComponent<GameplayHudBinder>();
             binder.Configure(bootstrap, hud, launchBtn);
