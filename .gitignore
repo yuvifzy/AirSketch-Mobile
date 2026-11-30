@@ -119,5 +119,10 @@ Tools/SimTests/bin/
 Tools/SimTests/obj/
 Tools/ml/.venv/
 Tools/ml/__pycache__/
+Tools/ml/data/
+Tools/ml/*.csv
+Tools/DataGen/bin/
+Tools/DataGen/obj/
+Tools/DataGen/*.csv
 **/__pycache__/
 .DS_Store
