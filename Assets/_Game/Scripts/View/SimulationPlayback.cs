@@ -187,7 +187,10 @@ namespace AirSketch.View
             while (_drainedEventCount < events.Count)
             {
                 SimEvent ev = events[_drainedEventCount];
-                if (ev.Kind == SimEventKind.Collision && _droneVisuals != null &&
+                if ((ev.Kind == SimEventKind.BuildingCollision ||
+                     ev.Kind == SimEventKind.DroneCollision ||
+                     ev.Kind == SimEventKind.NoFlyZone) &&
+                    _droneVisuals != null &&
                     ev.DroneId >= 0 && ev.DroneId < _droneVisuals.Length)
                 {
                     _droneVisuals[ev.DroneId].FlashTimer = 0.35f;
