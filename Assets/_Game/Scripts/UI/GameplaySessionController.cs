@@ -1,3 +1,5 @@
+using System;
+using System.Collections;
 using System.Collections.Generic;
 using AirSketch.App;
 using AirSketch.Sim.City;
@@ -78,6 +80,14 @@ namespace AirSketch.UI
             if (next == GameState.Planning)
             {
                 BeginPlanningSession();
+            }
+            else if (next == GameState.Simulating)
+            {
+                if (_hud != null)
+                {
+                    _hud.SetResultsFallbackVisible(false);
+                    _hud.SetPlaybackControls(true);
+                }
             }
             else if (next != GameState.Simulating)
             {
@@ -170,7 +180,31 @@ namespace AirSketch.UI
                 _playback.LastNearMissCount,
                 _playback.LastCongestionIndex);
 
-            _screenManager.Show(ScreenId.Results);
+            try
+            {
+                _screenManager.Show(ScreenId.Results);
+            }
+            catch (Exception exception)
+            {
+                Debug.LogException(exception);
+            }
+
+            StartCoroutine(ShowResultsFallbackIfNeeded());
+        }
+
+        private IEnumerator ShowResultsFallbackIfNeeded()
+        {
+            yield return new WaitForSecondsRealtime(1f);
+
+            if (_screenManager == null ||
+                _screenManager.IsScreenVisible(ScreenId.Results) ||
+                _screenManager.GameFlow == null ||
+                _screenManager.GameFlow.State != GameState.Results ||
+                _screenManager.GameFlow.LastScore == null)
+                yield break;
+
+            if (_hud != null)
+                _hud.SetResultsFallbackVisible(true);
         }
 
         private void TeardownWorld()

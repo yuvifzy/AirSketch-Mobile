@@ -46,6 +46,17 @@ namespace AirSketch.UI
 
         public event Action<ScreenId> OnScreenShown;
 
+        public bool IsScreenVisible(ScreenId id)
+        {
+            int index = (int)id;
+            return CurrentScreen == id &&
+                   _screenRoots != null &&
+                   index >= 0 &&
+                   index < _screenRoots.Length &&
+                   _screenRoots[index] != null &&
+                   _screenRoots[index].activeInHierarchy;
+        }
+
         public void Configure(ThemeConfig theme, Toast toast, GameObject[] screenRoots)
         {
             _theme = theme;

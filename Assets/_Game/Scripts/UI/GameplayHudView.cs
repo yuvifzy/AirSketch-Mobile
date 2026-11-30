@@ -43,6 +43,7 @@ namespace AirSketch.UI
         [SerializeField] private BrutalButton _speed1xButton;
         [SerializeField] private BrutalButton _speed2xButton;
         [SerializeField] private BrutalButton _skipButton;
+        [SerializeField] private BrutalButton _viewResultsButton;
 
         private PathDrawingController _drawer;
         private SimulationPlayback _playback;
@@ -75,7 +76,8 @@ namespace AirSketch.UI
             Sprite statusWarnSprite = null,
             SegmentedBatteryRow[] batteryRows = null,
             GameObject planningDockGroup = null,
-            GameObject playbackSegmentedGroup = null)
+            GameObject playbackSegmentedGroup = null,
+            BrutalButton viewResultsButton = null)
         {
             _theme = theme;
             _gauge = gauge;
@@ -102,6 +104,7 @@ namespace AirSketch.UI
             _batteryRows = batteryRows;
             _planningDockGroup = planningDockGroup;
             _playbackSegmentedGroup = playbackSegmentedGroup;
+            _viewResultsButton = viewResultsButton;
         }
 
         public void Bind(
@@ -178,6 +181,19 @@ namespace AirSketch.UI
             if (_speed1xButton != null) _speed1xButton.gameObject.SetActive(running);
             if (_speed2xButton != null) _speed2xButton.gameObject.SetActive(running);
             if (_skipButton != null) _skipButton.gameObject.SetActive(running);
+            if (_viewResultsButton != null) _viewResultsButton.gameObject.SetActive(false);
+        }
+
+        public void SetResultsFallbackVisible(bool visible)
+        {
+            if (_viewResultsButton == null) return;
+
+            _viewResultsButton.gameObject.SetActive(visible);
+            if (visible)
+            {
+                if (_planningDockGroup != null) _planningDockGroup.SetActive(false);
+                if (_playbackSegmentedGroup != null) _playbackSegmentedGroup.SetActive(false);
+            }
         }
 
         private void WireButtonsOnce()
@@ -192,6 +208,7 @@ namespace AirSketch.UI
             if (_speed1xButton != null) _speed1xButton.OnClicked += () => _playback?.SetSpeed(1f);
             if (_speed2xButton != null) _speed2xButton.OnClicked += () => _playback?.SetSpeed(2f);
             if (_skipButton != null) _skipButton.OnClicked += () => _playback?.Skip();
+            if (_viewResultsButton != null) _viewResultsButton.OnClicked += OnViewResultsClicked;
 
             if (_droneChips != null)
             {
@@ -219,6 +236,25 @@ namespace AirSketch.UI
 
             manager.GameFlow.ReturnToMenu();
             manager.Show(ScreenId.LevelSelect);
+        }
+
+        private void OnViewResultsClicked()
+        {
+            ScreenManager manager = GetComponentInParent<ScreenManager>();
+            if (manager == null || manager.GameFlow == null ||
+                manager.GameFlow.State != GameState.Results || manager.GameFlow.LastScore == null)
+                return;
+
+            try
+            {
+                manager.Show(ScreenId.Results);
+                if (manager.IsScreenVisible(ScreenId.Results))
+                    SetResultsFallbackVisible(false);
+            }
+            catch (System.Exception exception)
+            {
+                Debug.LogException(exception);
+            }
         }
 
         private void OnDelayChanged(float val)

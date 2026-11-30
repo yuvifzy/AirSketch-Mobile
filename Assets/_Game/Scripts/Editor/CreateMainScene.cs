@@ -690,11 +690,20 @@ namespace AirSketch.Editor
                 new Vector2(220f, 0f), new Vector2(220f, 76f));
             playbackGroup.SetActive(false);
 
+            BrutalButton viewResultsBtn = CreateButton(dockPanel.transform, theme, "VIEW RESULTS", theme.Green, theme.Ink,
+                Vector2.zero, new Vector2(460f, 88f));
+            var vrRect = viewResultsBtn.GetComponent<RectTransform>();
+            vrRect.anchorMin = new Vector2(0.5f, 0f);
+            vrRect.anchorMax = new Vector2(0.5f, 0f);
+            vrRect.pivot = new Vector2(0.5f, 0f);
+            vrRect.anchoredPosition = new Vector2(0f, 24f);
+            viewResultsBtn.gameObject.SetActive(false);
+
             hud.Configure(theme, gauge, weatherSticker, windRect,
                 null, batteryRoots, chips, delayPanel, delaySlider, delayLabel,
                 undoBtn, clearBtn, launchBtn, s1x, s2x, skipBtn,
                 backBtn, levelName, statusSticker, statusIcon, okSprite, warnSprite,
-                batteryRows, planningGroup, playbackGroup);
+                batteryRows, planningGroup, playbackGroup, viewResultsBtn);
 
             return root;
         }

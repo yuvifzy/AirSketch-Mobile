@@ -191,8 +191,25 @@ namespace AirSketch.App
             State = next;
 #if UNITY_5_3_OR_NEWER
             UnityEngine.Debug.Log($"[GameFlow] {prev} -> {next}");
-#endif
+
+            Action<GameState, GameState> handlers = OnStateChanged;
+            if (handlers == null) return;
+
+            Delegate[] invocationList = handlers.GetInvocationList();
+            for (int i = 0; i < invocationList.Length; i++)
+            {
+                try
+                {
+                    ((Action<GameState, GameState>)invocationList[i])(prev, next);
+                }
+                catch (Exception exception)
+                {
+                    UnityEngine.Debug.LogException(exception);
+                }
+            }
+#else
             OnStateChanged?.Invoke(prev, next);
+#endif
         }
     }
 }
