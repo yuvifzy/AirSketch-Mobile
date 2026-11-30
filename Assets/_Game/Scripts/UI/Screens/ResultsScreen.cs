@@ -33,7 +33,6 @@ namespace AirSketch.UI.Screens
         [SerializeField] private BrutalButton _retryButton;
         [SerializeField] private BrutalButton _nextButton;
         [SerializeField] private BrutalButton _compareButton;
-        [SerializeField] private BrutalButton _homeButton;
 
         private TweenTimer[] _starTweens;
         private float[] _starDelays;
@@ -52,8 +51,7 @@ namespace AirSketch.UI.Screens
             TMP_Text hintLabel,
             BrutalButton retryButton,
             BrutalButton nextButton,
-            BrutalButton compareButton,
-            BrutalButton homeButton)
+            BrutalButton compareButton)
         {
             _manager = manager;
             _efficiencyLabel = efficiencyLabel;
@@ -67,7 +65,6 @@ namespace AirSketch.UI.Screens
             _retryButton = retryButton;
             _nextButton = nextButton;
             _compareButton = compareButton;
-            _homeButton = homeButton;
         }
 
         private void Awake()
@@ -80,6 +77,7 @@ namespace AirSketch.UI.Screens
                 _retryButton.OnClicked += () =>
                 {
                     _manager.GameFlow.RetryLevel();
+                    _manager.ShowToast("Retry ready");
                 };
 
             if (_nextButton != null)
@@ -90,13 +88,6 @@ namespace AirSketch.UI.Screens
                 {
                     _manager.GameFlow.OpenCompare();
                     _manager.Show(ScreenId.Compare);
-                };
-
-            if (_homeButton != null)
-                _homeButton.OnClicked += () =>
-                {
-                    _manager.GameFlow.ReturnToMenu();
-                    _manager.Show(ScreenId.Home);
                 };
         }
 
@@ -129,10 +120,10 @@ namespace AirSketch.UI.Screens
                 _starDelays[i] = 0.12f * i;
                 if (_starRects != null && i < _starRects.Length && _starRects[i] != null)
                     _starRects[i].localScale = i < _earnedStars ? Vector3.zero : Vector3.one * 0.85f;
-                if (_starImages != null && i < _starImages.Length && _starImages[i] != null)
+                if (_starImages != null && i < _starImages.Length && _starImages[i] != null && theme != null)
                 {
                     if (_starEmptySprite != null) _starImages[i].sprite = _starEmptySprite;
-                    if (theme != null) _starImages[i].color = theme.Ink;
+                    _starImages[i].color = Color.white;
                 }
             }
 
@@ -202,10 +193,10 @@ namespace AirSketch.UI.Screens
                     {
                         _starLit[i] = true;
                         _starTweens[i].Start(0.25f, TweenTimer.EaseOutBack);
-                        if (_starImages != null && i < _starImages.Length && _starImages[i] != null)
+                        if (_starImages != null && i < _starImages.Length && _starImages[i] != null && theme != null)
                         {
                             if (_starFilledSprite != null) _starImages[i].sprite = _starFilledSprite;
-                            if (theme != null) _starImages[i].color = theme.Amber;
+                            _starImages[i].color = theme.Amber;
                         }
                     }
                 }
