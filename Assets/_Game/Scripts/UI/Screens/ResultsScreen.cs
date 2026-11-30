@@ -26,6 +26,8 @@ namespace AirSketch.UI.Screens
         [SerializeField] private Sticker _newBestSticker;
         [SerializeField] private Image[] _starImages;
         [SerializeField] private RectTransform[] _starRects;
+        [SerializeField] private Sprite _starFilledSprite;
+        [SerializeField] private Sprite _starEmptySprite;
         [SerializeField] private BreakdownBarRow[] _bars; // 0:Length, 1:Time, 2:Turns, 3:Energy, 4:Safety
         [SerializeField] private TMP_Text _hintLabel;
         [SerializeField] private BrutalButton _retryButton;
@@ -44,6 +46,8 @@ namespace AirSketch.UI.Screens
             Sticker newBestSticker,
             Image[] starImages,
             RectTransform[] starRects,
+            Sprite starFilledSprite,
+            Sprite starEmptySprite,
             BreakdownBarRow[] bars,
             TMP_Text hintLabel,
             BrutalButton retryButton,
@@ -56,6 +60,8 @@ namespace AirSketch.UI.Screens
             _newBestSticker = newBestSticker;
             _starImages = starImages;
             _starRects = starRects;
+            _starFilledSprite = starFilledSprite;
+            _starEmptySprite = starEmptySprite;
             _bars = bars;
             _hintLabel = hintLabel;
             _retryButton = retryButton;
@@ -123,8 +129,11 @@ namespace AirSketch.UI.Screens
                 _starDelays[i] = 0.12f * i;
                 if (_starRects != null && i < _starRects.Length && _starRects[i] != null)
                     _starRects[i].localScale = i < _earnedStars ? Vector3.zero : Vector3.one * 0.85f;
-                if (_starImages != null && i < _starImages.Length && _starImages[i] != null && theme != null)
-                    _starImages[i].color = theme.Cream;
+                if (_starImages != null && i < _starImages.Length && _starImages[i] != null)
+                {
+                    if (_starEmptySprite != null) _starImages[i].sprite = _starEmptySprite;
+                    if (theme != null) _starImages[i].color = theme.Ink;
+                }
             }
 
             ScoreBreakdown b = score.Breakdown;
@@ -193,8 +202,11 @@ namespace AirSketch.UI.Screens
                     {
                         _starLit[i] = true;
                         _starTweens[i].Start(0.25f, TweenTimer.EaseOutBack);
-                        if (_starImages != null && i < _starImages.Length && _starImages[i] != null && theme != null)
-                            _starImages[i].color = theme.Amber;
+                        if (_starImages != null && i < _starImages.Length && _starImages[i] != null)
+                        {
+                            if (_starFilledSprite != null) _starImages[i].sprite = _starFilledSprite;
+                            if (theme != null) _starImages[i].color = theme.Amber;
+                        }
                     }
                 }
                 else if (_starTweens[i].IsActive && i < _starRects.Length && _starRects[i] != null)
