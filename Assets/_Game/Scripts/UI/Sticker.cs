@@ -51,7 +51,7 @@ namespace AirSketch.UI
             if (tiltDegrees.HasValue) SetTilt(tiltDegrees.Value);
         }
 
-        public void ApplyTheme(ThemeConfig theme, Color? fillColor = null)
+        public void ApplyTheme(ThemeConfig theme, Color? fillColor = null, Color? textColor = null)
         {
             if (theme == null) return;
             _theme = theme;
@@ -71,7 +71,7 @@ namespace AirSketch.UI
             if (_label != null)
             {
                 if (theme.HeadingFont != null) _label.font = theme.HeadingFont;
-                _label.color = theme.Ink;
+                _label.color = textColor ?? theme.Ink;
             }
         }
     }
