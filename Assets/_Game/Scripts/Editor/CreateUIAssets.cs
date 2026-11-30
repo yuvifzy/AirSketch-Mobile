@@ -15,6 +15,10 @@ namespace AirSketch.Editor
     {
         private const string ThemePath = "Assets/_Game/UI/ThemeConfig.asset";
         private const string PrefabDir = "Assets/_Game/UI/Prefabs";
+        public const string SpriteDir = "Assets/_Game/UI/Sprites";
+        public const string StarFilledPath = SpriteDir + "/StarFilled.png";
+        public const string StarEmptyPath = SpriteDir + "/StarEmpty.png";
+        public const string SemiCircleArcPath = SpriteDir + "/SemiCircleArc.png";
         private const string HeadingFontPath = "Assets/_Game/Fonts/LilitaOne-Regular SDF.asset";
         private const string BodyFontPath = "Assets/_Game/Fonts/Nunito-VariableFont_wght SDF.asset";
 
@@ -23,7 +27,9 @@ namespace AirSketch.Editor
         {
             EnsureDir("Assets/_Game/UI");
             EnsureDir(PrefabDir);
+            EnsureDir(SpriteDir);
 
+            EnsureSprites();
             ThemeConfig theme = CreateOrUpdateTheme();
             CreatePanelPrefab(theme);
             CreateButtonPrefab(theme);
@@ -169,6 +175,7 @@ namespace AirSketch.Editor
             tmp.fontSize = fontSize;
             tmp.alignment = TextAlignmentOptions.Center;
             tmp.raycastTarget = false;
+            tmp.extraPadding = true;
             if (font != null) tmp.font = font;
             return tmp;
         }
@@ -205,6 +212,141 @@ namespace AirSketch.Editor
         {
             if (!Directory.Exists(dir))
                 Directory.CreateDirectory(dir);
+        }
+
+        public static void EnsureSprites()
+        {
+            EnsureDir(SpriteDir);
+            WriteStarPng(StarFilledPath, filled: true);
+            WriteStarPng(StarEmptyPath, filled: false);
+            WriteSemiCircleArcPng(SemiCircleArcPath);
+            AssetDatabase.Refresh();
+            ConfigureSpriteImporter(StarFilledPath);
+            ConfigureSpriteImporter(StarEmptyPath);
+            ConfigureSpriteImporter(SemiCircleArcPath);
+        }
+
+        private static void ConfigureSpriteImporter(string path)
+        {
+            var importer = AssetImporter.GetAtPath(path) as TextureImporter;
+            if (importer == null) return;
+            if (importer.textureType != TextureImporterType.Sprite)
+            {
+                importer.textureType = TextureImporterType.Sprite;
+                importer.spriteImportMode = SpriteImportMode.Single;
+                importer.alphaIsTransparency = true;
+                importer.mipmapEnabled = false;
+                importer.SaveAndReimport();
+            }
+        }
+
+        private static void WriteStarPng(string path, bool filled)
+        {
+            const int size = 128;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            var px = new Color32[size * size];
+            float cx = size * 0.5f;
+            float cy = size * 0.5f;
+            float outerR = size * 0.44f;
+            float innerR = size * 0.20f;
+
+            // Build 10-vertex star polygon (outer/inner alternating)
+            var poly = new Vector2[10];
+            for (int i = 0; i < 10; i++)
+            {
+                float angle = Mathf.PI * 0.5f + i * Mathf.PI / 5f;
+                float r = (i % 2 == 0) ? outerR : innerR;
+                poly[i] = new Vector2(cx + Mathf.Cos(angle) * r, cy + Mathf.Sin(angle) * r);
+            }
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    var p = new Vector2(x + 0.5f, y + 0.5f);
+                    bool inside = PointInPolygon(p, poly);
+                    if (!inside)
+                    {
+                        px[y * size + x] = new Color32(0, 0, 0, 0);
+                    }
+                    else if (filled)
+                    {
+                        px[y * size + x] = new Color32(255, 255, 255, 255);
+                    }
+                    else
+                    {
+                        float edgeDist = MinDistToPolygonEdges(p, poly);
+                        px[y * size + x] = edgeDist <= 6.5f
+                            ? new Color32(255, 255, 255, 255)
+                            : new Color32(0, 0, 0, 0);
+                    }
+                }
+            }
+
+            tex.SetPixels32(px);
+            tex.Apply();
+            File.WriteAllBytes(path, tex.EncodeToPNG());
+            Object.DestroyImmediate(tex);
+        }
+
+        private static void WriteSemiCircleArcPng(string path)
+        {
+            const int size = 256;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            var px = new Color32[size * size];
+            float cx = size * 0.5f;
+            float cy = size * 0.5f;
+            float outerR = size * 0.46f;
+            float innerR = size * 0.28f;
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (x + 0.5f) - cx;
+                    float dy = (y + 0.5f) - cy;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    // Top semicircle (dy >= 0) ring between innerR and outerR
+                    bool onArc = dy >= 0f && r >= innerR && r <= outerR;
+                    px[y * size + x] = onArc
+                        ? new Color32(255, 255, 255, 255)
+                        : new Color32(0, 0, 0, 0);
+                }
+            }
+
+            tex.SetPixels32(px);
+            tex.Apply();
+            File.WriteAllBytes(path, tex.EncodeToPNG());
+            Object.DestroyImmediate(tex);
+        }
+
+        private static bool PointInPolygon(Vector2 p, Vector2[] poly)
+        {
+            bool inside = false;
+            for (int i = 0, j = poly.Length - 1; i < poly.Length; j = i++)
+            {
+                if (((poly[i].y > p.y) != (poly[j].y > p.y)) &&
+                    (p.x < (poly[j].x - poly[i].x) * (p.y - poly[i].y) / (poly[j].y - poly[i].y) + poly[i].x))
+                {
+                    inside = !inside;
+                }
+            }
+            return inside;
+        }
+
+        private static float MinDistToPolygonEdges(Vector2 p, Vector2[] poly)
+        {
+            float best = float.MaxValue;
+            for (int i = 0, j = poly.Length - 1; i < poly.Length; j = i++)
+            {
+                Vector2 a = poly[j];
+                Vector2 b = poly[i];
+                Vector2 ab = b - a;
+                float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / ab.sqrMagnitude);
+                float d = Vector2.Distance(p, a + ab * t);
+                if (d < best) best = d;
+            }
+            return best;
         }
     }
 }
