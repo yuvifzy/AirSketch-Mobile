@@ -170,8 +170,12 @@ namespace AirSketch.UI.Screens
             ReferenceMetrics refs,
             ThemeConfig theme)
         {
-            const int size = 160;
-            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
+            const int size = 256;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                filterMode = FilterMode.Point,
+                wrapMode = TextureWrapMode.Clamp
+            };
             Color bg = theme != null ? theme.Cream : Color.white;
             Color bldg = theme != null ? theme.Ink : Color.black;
             Color youCol = theme != null ? theme.Blue : Color.blue;
@@ -193,8 +197,11 @@ namespace AirSketch.UI.Screens
                     int x1 = Mathf.Clamp(Mathf.CeilToInt(b.Max.X * sx), 0, size - 1);
                     int y1 = Mathf.Clamp(Mathf.CeilToInt(b.Max.Y * sy), 0, size - 1);
                     for (int y = y0; y <= y1; y++)
+                    {
+                        int row = y * size;
                         for (int x = x0; x <= x1; x++)
-                            px[y * size + x] = bldg;
+                            px[row + x] = bldg;
+                    }
                 }
             }
 
