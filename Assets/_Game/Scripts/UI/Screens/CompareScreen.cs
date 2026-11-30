@@ -4,6 +4,7 @@ using AirSketch.Sim.City;
 using AirSketch.Sim.Core;
 using AirSketch.Sim.Pathing;
 using AirSketch.Sim.Scoring;
+using AirSketch.View;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -34,7 +35,7 @@ namespace AirSketch.UI.Screens
 
         private bool _showYou = true;
         private bool _showRef = true;
-        private Texture2D _overlayTex;
+        private CityMapSnapshotRenderer _snapshotRenderer;
 
         public void Configure(
             ScreenManager manager,
@@ -150,92 +151,21 @@ namespace AirSketch.UI.Screens
             CityData city = _manager.GameFlow.CurrentCity;
             if (city == null) return;
 
-            if (_overlayTex != null) Destroy(_overlayTex);
-            _overlayTex = BuildCompareTexture(
+            if (_snapshotRenderer == null) _snapshotRenderer = new CityMapSnapshotRenderer();
+            _overlayImage.texture = _snapshotRenderer.Render(
                 city,
+                512,
+                _manager.GameFlow.CurrentWeather.WindStrength,
                 _showYou ? _manager.GameFlow.DrawnPaths : null,
-                _showRef ? _manager.GameFlow.ReferenceMetrics : null,
-                _manager.Theme);
-            _overlayImage.texture = _overlayTex;
+                _showRef ? _manager.GameFlow.ReferenceMetrics : null);
         }
 
         private void OnDestroy()
         {
-            if (_overlayTex != null) Destroy(_overlayTex);
-        }
-
-        private static Texture2D BuildCompareTexture(
-            CityData city,
-            IReadOnlyList<IReadOnlyList<Vec2>> youPaths,
-            ReferenceMetrics refs,
-            ThemeConfig theme)
-        {
-            const int size = 160;
-            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            if (_snapshotRenderer != null)
             {
-                filterMode = FilterMode.Point,
-                wrapMode = TextureWrapMode.Clamp
-            };
-            Color bg = theme != null ? theme.Cream : Color.white;
-            Color bldg = theme != null ? theme.Ink : Color.black;
-            Color youCol = theme != null ? theme.Blue : Color.blue;
-            Color refCol = theme != null ? theme.Green : Color.green;
-
-            var px = new Color[size * size];
-            for (int i = 0; i < px.Length; i++) px[i] = bg;
-
-            float sx = (float)size / city.MapSize.X;
-            float sy = (float)size / city.MapSize.Y;
-
-            if (city.Buildings != null)
-            {
-                for (int i = 0; i < city.Buildings.Count; i++)
-                {
-                    RectF b = city.Buildings[i];
-                    int x0 = Mathf.Clamp(Mathf.RoundToInt(b.Min.X * sx), 0, size - 1);
-                    int y0 = Mathf.Clamp(Mathf.RoundToInt(b.Min.Y * sy), 0, size - 1);
-                    int x1 = Mathf.Clamp(Mathf.RoundToInt(b.Max.X * sx), 0, size - 1);
-                    int y1 = Mathf.Clamp(Mathf.RoundToInt(b.Max.Y * sy), 0, size - 1);
-                    for (int y = y0; y <= y1; y++)
-                        for (int x = x0; x <= x1; x++)
-                            px[y * size + x] = bldg;
-                }
-            }
-
-            if (refs != null)
-            {
-                for (int d = 0; d < refs.Count; d++)
-                    DrawPolyline(px, size, refs[d].Path, sx, sy, refCol);
-            }
-
-            if (youPaths != null)
-            {
-                for (int d = 0; d < youPaths.Count; d++)
-                    DrawPolyline(px, size, youPaths[d], sx, sy, youCol);
-            }
-
-            tex.SetPixels(px);
-            tex.Apply();
-            return tex;
-        }
-
-        private static void DrawPolyline(Color[] px, int size, IReadOnlyList<Vec2> poly, float sx, float sy, Color col)
-        {
-            if (poly == null || poly.Count < 2) return;
-            for (int i = 0; i < poly.Count - 1; i++)
-            {
-                int x0 = Mathf.RoundToInt(poly[i].X * sx);
-                int y0 = Mathf.RoundToInt(poly[i].Y * sy);
-                int x1 = Mathf.RoundToInt(poly[i + 1].X * sx);
-                int y1 = Mathf.RoundToInt(poly[i + 1].Y * sy);
-                int steps = Mathf.Max(Mathf.Abs(x1 - x0), Mathf.Abs(y1 - y0));
-                if (steps == 0) continue;
-                for (int s = 0; s <= steps; s++)
-                {
-                    int x = Mathf.Clamp(Mathf.RoundToInt(Mathf.Lerp(x0, x1, (float)s / steps)), 0, size - 1);
-                    int y = Mathf.Clamp(Mathf.RoundToInt(Mathf.Lerp(y0, y1, (float)s / steps)), 0, size - 1);
-                    px[y * size + x] = col;
-                }
+                _snapshotRenderer.Dispose();
+                _snapshotRenderer = null;
             }
         }
     }

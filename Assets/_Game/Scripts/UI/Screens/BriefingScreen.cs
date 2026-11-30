@@ -1,5 +1,7 @@
 using AirSketch.App;
 using AirSketch.Sim.City;
+using AirSketch.Sim.Scoring;
+using AirSketch.View;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -23,7 +25,7 @@ namespace AirSketch.UI.Screens
         [SerializeField] private BrutalButton _startButton;
         [SerializeField] private BrutalButton _backButton;
 
-        private Texture2D _miniMapTex;
+        private CityMapSnapshotRenderer _snapshotRenderer;
         private float _lastStartClickTime = -10f;
 
         public void Configure(
@@ -95,9 +97,9 @@ namespace AirSketch.UI.Screens
             {
                 GenParams gp = LevelLoader.ToGenParams(def);
                 CityData previewCity = CityGenerator.Generate(gp, def.Seed);
-                if (_miniMapTex != null) Destroy(_miniMapTex);
-                _miniMapTex = BuildMiniMapTexture(previewCity, _manager.Theme);
-                _miniMapImage.texture = _miniMapTex;
+                float wind = PhysicsConfig.GetPreset(string.IsNullOrEmpty(def.Weather) ? "clear" : def.Weather).WindStrength;
+                if (_snapshotRenderer == null) _snapshotRenderer = new CityMapSnapshotRenderer();
+                _miniMapImage.texture = _snapshotRenderer.Render(previewCity, 512, wind);
             }
         }
 
@@ -133,94 +135,10 @@ namespace AirSketch.UI.Screens
 
         private void OnDestroy()
         {
-            if (_miniMapTex != null) Destroy(_miniMapTex);
-        }
-
-        private static Texture2D BuildMiniMapTexture(CityData city, ThemeConfig theme)
-        {
-            const int size = 128;
-            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            if (_snapshotRenderer != null)
             {
-                filterMode = FilterMode.Point,
-                wrapMode = TextureWrapMode.Clamp
-            };
-
-            Color bg = theme != null ? theme.Cream : new Color32(255, 246, 229, 255);
-            Color bldg = theme != null ? theme.Ink : new Color32(17, 17, 17, 255);
-            Color zone = theme != null ? theme.Red : new Color32(255, 77, 77, 255);
-            Color pad = theme != null ? theme.Blue : new Color32(59, 108, 255, 255);
-
-            var pixels = new Color[size * size];
-            for (int i = 0; i < pixels.Length; i++) pixels[i] = bg;
-
-            float sx = (float)size / city.MapSize.X;
-            float sy = (float)size / city.MapSize.Y;
-
-            if (city.Buildings != null)
-            {
-                for (int i = 0; i < city.Buildings.Count; i++)
-                {
-                    RectF r = city.Buildings[i];
-                    FillRect(pixels, size, r.Min.X * sx, r.Min.Y * sy, r.Max.X * sx, r.Max.Y * sy, bldg);
-                }
-            }
-
-            if (city.Zones != null)
-            {
-                for (int i = 0; i < city.Zones.Count; i++)
-                {
-                    NoFlyZone z = city.Zones[i];
-                    if (z.IsCircle)
-                        FillDisc(pixels, size, z.Center.X * sx, z.Center.Y * sy, z.Radius * sx, zone);
-                    else
-                        FillRect(pixels, size, z.Rect.Min.X * sx, z.Rect.Min.Y * sy, z.Rect.Max.X * sx, z.Rect.Max.Y * sy, zone);
-                }
-            }
-
-            if (city.Drones != null)
-            {
-                for (int i = 0; i < city.Drones.Count; i++)
-                {
-                    DroneSpec d = city.Drones[i];
-                    FillDisc(pixels, size, d.Start.Center.X * sx, d.Start.Center.Y * sy, 3.5f, pad);
-                    FillDisc(pixels, size, d.Goal.Center.X * sx, d.Goal.Center.Y * sy, 3.5f, pad);
-                }
-            }
-
-            tex.SetPixels(pixels);
-            tex.Apply();
-            return tex;
-        }
-
-        private static void FillRect(Color[] px, int size, float x0, float y0, float x1, float y1, Color c)
-        {
-            int ix0 = Mathf.Clamp(Mathf.FloorToInt(x0), 0, size - 1);
-            int iy0 = Mathf.Clamp(Mathf.FloorToInt(y0), 0, size - 1);
-            int ix1 = Mathf.Clamp(Mathf.CeilToInt(x1), 0, size - 1);
-            int iy1 = Mathf.Clamp(Mathf.CeilToInt(y1), 0, size - 1);
-            for (int y = iy0; y <= iy1; y++)
-            {
-                for (int x = ix0; x <= ix1; x++)
-                    px[y * size + x] = c;
-            }
-        }
-
-        private static void FillDisc(Color[] px, int size, float cx, float cy, float r, Color c)
-        {
-            float rSq = r * r;
-            int ix0 = Mathf.Clamp(Mathf.FloorToInt(cx - r), 0, size - 1);
-            int iy0 = Mathf.Clamp(Mathf.FloorToInt(cy - r), 0, size - 1);
-            int ix1 = Mathf.Clamp(Mathf.CeilToInt(cx + r), 0, size - 1);
-            int iy1 = Mathf.Clamp(Mathf.CeilToInt(cy + r), 0, size - 1);
-            for (int y = iy0; y <= iy1; y++)
-            {
-                for (int x = ix0; x <= ix1; x++)
-                {
-                    float dx = x - cx;
-                    float dy = y - cy;
-                    if (dx * dx + dy * dy <= rSq)
-                        px[y * size + x] = c;
-                }
+                _snapshotRenderer.Dispose();
+                _snapshotRenderer = null;
             }
         }
     }

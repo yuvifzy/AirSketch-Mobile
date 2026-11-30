@@ -275,11 +275,20 @@ namespace AirSketch.Editor
             GameObject root = CreateScreenRoot("ResultsScreen", parent, theme.Cream);
             var screen = root.AddComponent<ResultsScreen>();
 
-            TMP_Text eff = CreateText("Efficiency", root.transform, "0.0%", 110f, theme.HeadingFont, theme.Ink,
-                new Vector2(0f, 680f), new Vector2(600f, 140f));
+            var mapPanel = InstantiateUi<BrutalPanel>($"{PrefabDir}/BrutalPanel.prefab", root.transform);
+            SetRect(mapPanel.GetComponent<RectTransform>(), new Vector2(-270f, 680f), new Vector2(220f, 220f));
+            mapPanel.ApplyTheme(theme, theme.Cream);
+
+            var miniGo = new GameObject("ResultsMiniMap", typeof(RectTransform));
+            miniGo.transform.SetParent(mapPanel.transform, false);
+            SetRect(miniGo.GetComponent<RectTransform>(), Vector2.zero, new Vector2(196f, 196f));
+            var miniMapImg = miniGo.AddComponent<RawImage>();
+
+            TMP_Text eff = CreateText("Efficiency", root.transform, "0.0%", 104f, theme.HeadingFont, theme.Ink,
+                new Vector2(130f, 680f), new Vector2(460f, 140f));
 
             var newBest = InstantiateUi<Sticker>($"{PrefabDir}/Sticker.prefab", root.transform);
-            SetRect(newBest.GetComponent<RectTransform>(), new Vector2(240f, 770f), new Vector2(220f, 56f));
+            SetRect(newBest.GetComponent<RectTransform>(), new Vector2(280f, 775f), new Vector2(220f, 56f));
             newBest.SetText("NEW BEST!", 3.0f);
             newBest.ApplyTheme(theme, theme.Green);
 
@@ -347,7 +356,7 @@ namespace AirSketch.Editor
             BrutalButton next = CreateButton(root.transform, theme, "NEXT", theme.Green, theme.Ink,
                 new Vector2(210f, -560f), new Vector2(340f, 100f));
 
-            screen.Configure(manager, eff, newBest, starImgs, starRects, starFilled, starEmpty, bars, hint, retry, next, compare);
+            screen.Configure(manager, eff, newBest, starImgs, starRects, starFilled, starEmpty, bars, hint, retry, next, compare, miniMapImg);
             return root;
         }
 

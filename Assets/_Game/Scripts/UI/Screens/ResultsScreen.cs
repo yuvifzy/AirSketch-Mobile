@@ -1,5 +1,6 @@
 using AirSketch.App;
 using AirSketch.Sim.Scoring;
+using AirSketch.View;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -33,7 +34,9 @@ namespace AirSketch.UI.Screens
         [SerializeField] private BrutalButton _retryButton;
         [SerializeField] private BrutalButton _nextButton;
         [SerializeField] private BrutalButton _compareButton;
+        [SerializeField] private RawImage _miniMapImage;
 
+        private CityMapSnapshotRenderer _snapshotRenderer;
         private TweenTimer[] _starTweens;
         private float[] _starDelays;
         private bool[] _starLit;
@@ -51,7 +54,8 @@ namespace AirSketch.UI.Screens
             TMP_Text hintLabel,
             BrutalButton retryButton,
             BrutalButton nextButton,
-            BrutalButton compareButton)
+            BrutalButton compareButton,
+            RawImage miniMapImage = null)
         {
             _manager = manager;
             _efficiencyLabel = efficiencyLabel;
@@ -65,6 +69,7 @@ namespace AirSketch.UI.Screens
             _retryButton = retryButton;
             _nextButton = nextButton;
             _compareButton = compareButton;
+            _miniMapImage = miniMapImage;
         }
 
         private void Awake()
@@ -106,6 +111,16 @@ namespace AirSketch.UI.Screens
 
             if (_efficiencyLabel != null)
                 _efficiencyLabel.SetText("{0:0.0}%", score.Efficiency);
+
+            if (_miniMapImage != null && _manager.GameFlow.CurrentCity != null)
+            {
+                if (_snapshotRenderer == null) _snapshotRenderer = new CityMapSnapshotRenderer();
+                _miniMapImage.texture = _snapshotRenderer.Render(
+                    _manager.GameFlow.CurrentCity,
+                    384,
+                    _manager.GameFlow.CurrentWeather.WindStrength,
+                    _manager.GameFlow.DrawnPaths);
+            }
 
             if (_newBestSticker != null)
             {
@@ -205,6 +220,15 @@ namespace AirSketch.UI.Screens
                     _starTweens[i].Step(dt, out float t);
                     _starRects[i].localScale = Vector3.LerpUnclamped(Vector3.zero, Vector3.one, t);
                 }
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (_snapshotRenderer != null)
+            {
+                _snapshotRenderer.Dispose();
+                _snapshotRenderer = null;
             }
         }
     }
