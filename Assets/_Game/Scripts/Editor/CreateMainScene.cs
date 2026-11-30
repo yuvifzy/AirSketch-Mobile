@@ -33,6 +33,7 @@ namespace AirSketch.Editor
                 CreateUIAssets.Create();
                 theme = AssetDatabase.LoadAssetAtPath<ThemeConfig>(ThemePath);
             }
+            CreateUIAssets.EnsureSprites();
 
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
@@ -283,6 +284,8 @@ namespace AirSketch.Editor
             newBest.SetText("NEW BEST!", 3.0f);
             newBest.ApplyTheme(theme, theme.Green);
 
+            var starFilled = AssetDatabase.LoadAssetAtPath<Sprite>(CreateUIAssets.StarFilledPath);
+            var starEmpty = AssetDatabase.LoadAssetAtPath<Sprite>(CreateUIAssets.StarEmptyPath);
             var starImgs = new Image[3];
             var starRects = new RectTransform[3];
             for (int i = 0; i < 3; i++)
@@ -292,7 +295,9 @@ namespace AirSketch.Editor
                 starRects[i] = sGo.GetComponent<RectTransform>();
                 SetRect(starRects[i], new Vector2(-130f + i * 130f, 520f), new Vector2(90f, 90f));
                 starImgs[i] = sGo.AddComponent<Image>();
-                starImgs[i].color = theme.Amber;
+                starImgs[i].sprite = starEmpty;
+                starImgs[i].preserveAspect = true;
+                starImgs[i].color = theme.Ink;
             }
 
             var bars = new ResultsScreen.BreakdownBarRow[5];
@@ -344,7 +349,7 @@ namespace AirSketch.Editor
             BrutalButton next = CreateButton(root.transform, theme, "NEXT", theme.Green, theme.Ink,
                 new Vector2(210f, -560f), new Vector2(340f, 100f));
 
-            screen.Configure(manager, eff, newBest, starImgs, starRects, bars, hint, retry, next, compare, home);
+            screen.Configure(manager, eff, newBest, starImgs, starRects, starFilled, starEmpty, bars, hint, retry, next, compare, home);
             return root;
         }
 
@@ -431,24 +436,33 @@ namespace AirSketch.Editor
             BrutalButton backBtn = CreateButton(topBar.transform, theme, "BACK", theme.Cream, theme.Ink,
                 new Vector2(-400f, -44f), new Vector2(160f, 68f));
 
-            // Efficiency Gauge
+            // Efficiency Gauge (semicircle arc with 4 radial-filled bands + needle)
+            var arcSprite = AssetDatabase.LoadAssetAtPath<Sprite>(CreateUIAssets.SemiCircleArcPath);
             var gaugeGo = new GameObject("EfficiencyGauge", typeof(RectTransform));
             gaugeGo.transform.SetParent(topBar.transform, false);
-            SetRect(gaugeGo.GetComponent<RectTransform>(), new Vector2(-120f, -92f), new Vector2(320f, 170f));
-            AddBand(gaugeGo.transform, "BandRed", theme.Red, new Vector2(-114f, -16f), new Vector2(68f, 18f));
-            AddBand(gaugeGo.transform, "BandAmber", theme.Amber, new Vector2(-38f, 10f), new Vector2(68f, 18f));
-            AddBand(gaugeGo.transform, "BandGreen", theme.Green, new Vector2(38f, 10f), new Vector2(68f, 18f));
-            AddBand(gaugeGo.transform, "BandBlue", theme.Blue, new Vector2(114f, -16f), new Vector2(68f, 18f));
+            SetRect(gaugeGo.GetComponent<RectTransform>(), new Vector2(-120f, -92f), new Vector2(260f, 170f));
+
+            var arcCenter = new Vector2(0f, -24f);
+            var arcSize = new Vector2(220f, 220f);
+            AddArcBand(gaugeGo.transform, "BandBlue", arcSprite, theme.Blue, 0.50f, arcCenter, arcSize);
+            AddArcBand(gaugeGo.transform, "BandGreen", arcSprite, theme.Green, 0.425f, arcCenter, arcSize);
+            AddArcBand(gaugeGo.transform, "BandAmber", arcSprite, theme.Amber, 0.325f, arcCenter, arcSize);
+            AddArcBand(gaugeGo.transform, "BandRed", arcSprite, theme.Red, 0.20f, arcCenter, arcSize);
 
             var needleGo = new GameObject("Needle", typeof(RectTransform));
             needleGo.transform.SetParent(gaugeGo.transform, false);
             var needleRect = needleGo.GetComponent<RectTransform>();
-            needleRect.anchorMin = new Vector2(0.5f, 0.25f);
-            needleRect.anchorMax = new Vector2(0.5f, 0.25f);
+            needleRect.anchorMin = new Vector2(0.5f, 0.5f);
+            needleRect.anchorMax = new Vector2(0.5f, 0.5f);
             needleRect.pivot = new Vector2(0.5f, 0f);
-            needleRect.anchoredPosition = Vector2.zero;
-            needleRect.sizeDelta = new Vector2(10f, 76f);
+            needleRect.anchoredPosition = arcCenter;
+            needleRect.sizeDelta = new Vector2(8f, 86f);
             needleGo.AddComponent<Image>().color = theme.Ink;
+
+            var hubGo = new GameObject("Hub", typeof(RectTransform));
+            hubGo.transform.SetParent(gaugeGo.transform, false);
+            SetRect(hubGo.GetComponent<RectTransform>(), arcCenter, new Vector2(18f, 18f));
+            hubGo.AddComponent<Image>().color = theme.Ink;
 
             TMP_Text effVal = CreateText("EfficiencyLabel", gaugeGo.transform, "0.0%", 34f, theme.HeadingFont, theme.Ink,
                 new Vector2(0f, -62f), new Vector2(200f, 44f));
@@ -543,12 +557,21 @@ namespace AirSketch.Editor
             return root;
         }
 
-        private static void AddBand(Transform parent, string name, Color col, Vector2 pos, Vector2 size)
+        private static void AddArcBand(
+            Transform parent, string name, Sprite arcSprite, Color col, float fillAmount, Vector2 pos, Vector2 size)
         {
             var go = new GameObject(name, typeof(RectTransform));
             go.transform.SetParent(parent, false);
             SetRect(go.GetComponent<RectTransform>(), pos, size);
-            go.AddComponent<Image>().color = col;
+            var img = go.AddComponent<Image>();
+            img.sprite = arcSprite;
+            img.color = col;
+            img.type = Image.Type.Filled;
+            img.fillMethod = Image.FillMethod.Radial360;
+            img.fillOrigin = (int)Image.Origin360.Left;
+            img.fillClockwise = true;
+            img.fillAmount = fillAmount;
+            img.raycastTarget = false;
         }
 
         // ── Helpers ───────────────────────────────────────────────────────────
@@ -588,6 +611,7 @@ namespace AirSketch.Editor
             tmp.fontSize = size;
             tmp.color = color;
             tmp.alignment = TextAlignmentOptions.Center;
+            tmp.extraPadding = true;
             tmp.raycastTarget = false;
             if (font != null) tmp.font = font;
             return tmp;
