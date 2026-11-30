@@ -12,23 +12,60 @@ namespace AirSketch.View
 {
     /// <summary>
     /// Steps <see cref="Simulator"/> at fixed dt (0.02 s) scaled by 1x/2x speed,
-    /// animates drone visuals and fading path-coloured trails, fires typed <see cref="SimEvent"/>
-    /// callbacks, supports Skip, and returns the final <see cref="ScoreResult"/>.
+    /// animates quadcopter top-view drones (rotors, shadow, turn tilt, hover bob,
+    /// collision flash/shake, landing ring + particle burst, multi-drone badges),
+    /// fading path-coloured trails, fires typed <see cref="SimEvent"/> callbacks,
+    /// supports Skip, and returns the final <see cref="ScoreResult"/>.
     /// Zero per-frame allocations.
     /// </summary>
     public sealed class SimulationPlayback : MonoBehaviour
     {
         private const int TrailCapacity = 28;
-        private const float TrailSampleStepSq = 0.04f; // 0.2 cell
+        private const int BurstParticleCount = 6;
+        private const float TrailSampleStepSq = 0.04f;
         private const float TrailHalfWidth = 0.22f;
         private const float TrailY = 0.16f;
 
         private static readonly Color[] DroneColors =
         {
-            new Color32(59, 108, 255, 255),
-            new Color32(46, 212, 122, 255),
-            new Color32(255, 176, 32, 255),
+            CityMeshBuilder.BlueColor,
+            CityMeshBuilder.GreenColor,
+            CityMeshBuilder.AmberColor,
         };
+
+        private static readonly Vector3[] RotorOffsets =
+        {
+            new Vector3(-0.39f, 0.03f,  0.39f),
+            new Vector3( 0.39f, 0.03f,  0.39f),
+            new Vector3(-0.39f, 0.03f, -0.39f),
+            new Vector3( 0.39f, 0.03f, -0.39f),
+        };
+
+        private sealed class DroneVisual
+        {
+            public GameObject Root;
+            public Transform TiltPivot;
+            public Transform Shadow;
+            public Transform[] Rotors;
+            public Transform Badge;
+            public Material BodyMat;
+            public Color BaseColor;
+
+            public GameObject LandingRingGo;
+            public Material LandingRingMat;
+            public GameObject[] BurstGos;
+            public Material[] BurstMats;
+            public Vector2[] BurstDirs;
+
+            public float Yaw;
+            public float Tilt;
+            public float RotorAngle;
+            public float FlashTimer;
+            public float ShakeTimer;
+            public bool LandedTriggered;
+            public float LandingTimer;
+            public Vector3 LandingPos;
+        }
 
         private sealed class DroneTrail
         {
@@ -43,8 +80,11 @@ namespace AirSketch.View
         private Simulator _sim;
         private ReferenceMetrics _refs;
         private ScoreConfig _scoreConfig;
-        private GameObject[] _droneViews;
-        private Material[] _droneMats;
+        private DroneVisual[] _droneVisuals;
+        private Mesh _sharedQuadMesh;
+        private Material _shadowMat;
+        private Material _rotorMat;
+        private Material[] _badgeMats;
 
         private DroneTrail[] _trails;
         private Material _trailMat;
@@ -96,7 +136,7 @@ namespace AirSketch.View
             IsRunning = true;
 
             EnsureDroneViews(count);
-            SyncDroneViews();
+            SyncDroneViews(0f);
         }
 
         public void SetSpeed(float multiplier)
@@ -112,7 +152,7 @@ namespace AirSketch.View
             {
                 _sim.RunToCompletion();
                 DrainEvents();
-                SyncDroneViews();
+                SyncDroneViews(0f);
                 Finish();
             }
 
@@ -124,7 +164,8 @@ namespace AirSketch.View
             if (!IsRunning || _sim == null)
                 return;
 
-            _accumulator += Time.deltaTime * SpeedMultiplier;
+            float dt = Time.deltaTime;
+            _accumulator += dt * SpeedMultiplier;
             bool stillActive = true;
 
             while (_accumulator >= Simulator.FixedDt && stillActive)
@@ -134,7 +175,7 @@ namespace AirSketch.View
                 DrainEvents();
             }
 
-            SyncDroneViews();
+            SyncDroneViews(dt);
 
             if (!stillActive)
                 Finish();
@@ -145,7 +186,14 @@ namespace AirSketch.View
             IReadOnlyList<SimEvent> events = _sim.Events;
             while (_drainedEventCount < events.Count)
             {
-                OnSimEvent?.Invoke(events[_drainedEventCount]);
+                SimEvent ev = events[_drainedEventCount];
+                if (ev.Kind == SimEventKind.Collision && _droneVisuals != null &&
+                    ev.DroneId >= 0 && ev.DroneId < _droneVisuals.Length)
+                {
+                    _droneVisuals[ev.DroneId].FlashTimer = 0.35f;
+                    _droneVisuals[ev.DroneId].ShakeTimer = 0.35f;
+                }
+                OnSimEvent?.Invoke(ev);
                 _drainedEventCount++;
             }
         }
@@ -217,21 +265,129 @@ namespace AirSketch.View
             return cols[cols.Length - 1];
         }
 
-        private void SyncDroneViews()
+        private void SyncDroneViews(float dt)
         {
             IReadOnlyList<DroneState> drones = _sim.Drones;
+            float time = Time.time;
+
             for (int i = 0; i < drones.Count; i++)
             {
                 DroneState d = drones[i];
-                Transform t = _droneViews[i].transform;
-                t.localPosition = new Vector3(d.Position.X, 0.5f, d.Position.Y);
-                if (d.Heading.LengthSq > 1e-6f)
+                DroneVisual v = _droneVisuals[i];
+
+                // 1. Shake offset on collision
+                Vector3 shakeOffset = Vector3.zero;
+                if (v.ShakeTimer > 0f)
                 {
-                    var fwd = new Vector3(d.Heading.X, 0f, d.Heading.Y);
-                    t.localRotation = Quaternion.LookRotation(fwd, Vector3.up);
+                    v.ShakeTimer = Mathf.Max(0f, v.ShakeTimer - dt);
+                    float mag = (v.ShakeTimer / 0.35f) * 0.25f;
+                    shakeOffset = new Vector3(Mathf.Sin(time * 55f) * mag, 0f, Mathf.Cos(time * 47f) * mag);
                 }
 
+                v.Root.transform.localPosition = new Vector3(d.Position.X, 0.5f, d.Position.Y) + shakeOffset;
+
+                // 2. Yaw & turn tilt
+                float targetYaw = v.Yaw;
+                if (d.Heading.LengthSq > 1e-6f)
+                    targetYaw = Mathf.Atan2(d.Heading.X, d.Heading.Y) * Mathf.Rad2Deg;
+
+                float yawDelta = Mathf.DeltaAngle(v.Yaw, targetYaw);
+                v.Yaw = targetYaw;
+                v.Root.transform.localRotation = Quaternion.Euler(0f, v.Yaw, 0f);
+
+                float targetTilt = dt > 1e-5f ? Mathf.Clamp(-yawDelta / (dt * 120f) * 16f, -18f, 18f) : 0f;
+                v.Tilt = Mathf.Lerp(v.Tilt, targetTilt, dt * 12f);
+
+                // 3. Idle hover bob
+                float bob = (d.Status == DroneStatus.Waiting || d.Status == DroneStatus.Flying)
+                    ? Mathf.Sin(time * 4.5f + i * 1.3f) * 0.045f
+                    : 0f;
+                v.TiltPivot.localPosition = new Vector3(0f, bob, 0f);
+                v.TiltPivot.localRotation = Quaternion.Euler(0f, 0f, v.Tilt);
+
+                // 4. Offset ink shadow (fixed down-right world offset)
+                if (v.Shadow != null)
+                {
+                    v.Shadow.localPosition = new Vector3(d.Position.X + 0.22f, 0.30f, d.Position.Y - 0.22f);
+                    v.Shadow.localRotation = Quaternion.Euler(0f, v.Yaw, 0f);
+                }
+
+                // 5. Spinning rotors
+                float rotorSpeed = d.Status == DroneStatus.Flying ? 1440f : (d.Status == DroneStatus.Waiting ? 420f : 0f);
+                v.RotorAngle = Mathf.Repeat(v.RotorAngle + rotorSpeed * dt, 360f);
+                for (int r = 0; r < 4; r++)
+                {
+                    float dir = (r == 0 || r == 3) ? 1f : -1f;
+                    v.Rotors[r].localRotation = Quaternion.Euler(0f, v.RotorAngle * dir, 0f);
+                }
+
+                // 6. Keep number badge upright in world space
+                if (v.Badge != null)
+                    v.Badge.rotation = Quaternion.identity;
+
+                // 7. Collision red flash
+                if (d.Status == DroneStatus.Failed && v.FlashTimer <= 0f)
+                    v.FlashTimer = 0.25f;
+                if (v.FlashTimer > 0f)
+                {
+                    v.FlashTimer = Mathf.Max(0f, v.FlashTimer - dt);
+                    float flashMix = Mathf.PingPong(v.FlashTimer * 12f, 1f);
+                    SetMatColor(v.BodyMat, Color.Lerp(v.BaseColor, CityMeshBuilder.RedColor, flashMix));
+                }
+                else
+                {
+                    SetMatColor(v.BodyMat, v.BaseColor);
+                }
+
+                // 8. Landing green ring pulse + small particle burst
+                if (d.Status == DroneStatus.Arrived && !v.LandedTriggered)
+                {
+                    v.LandedTriggered = true;
+                    v.LandingTimer = 0.55f;
+                    v.LandingPos = new Vector3(d.Position.X, 0.18f, d.Position.Y);
+                    v.LandingRingGo.SetActive(true);
+                    v.LandingRingGo.transform.localPosition = v.LandingPos;
+                    for (int p = 0; p < BurstParticleCount; p++)
+                    {
+                        v.BurstGos[p].SetActive(true);
+                        v.BurstGos[p].transform.localPosition = v.LandingPos;
+                    }
+                }
+                UpdateLandingEffect(v, dt);
+
                 UpdateDroneTrail(i, d);
+            }
+        }
+
+        private static void UpdateLandingEffect(DroneVisual v, float dt)
+        {
+            if (v.LandingTimer <= 0f) return;
+            v.LandingTimer = Mathf.Max(0f, v.LandingTimer - dt);
+            float t = 1f - (v.LandingTimer / 0.55f);
+
+            float ringScale = Mathf.Lerp(0.6f, 2.2f, t);
+            v.LandingRingGo.transform.localScale = new Vector3(ringScale, 1f, ringScale);
+            Color rc = CityMeshBuilder.GreenColor;
+            rc.a = (1f - t) * 0.85f;
+            SetMatColor(v.LandingRingMat, rc);
+
+            for (int p = 0; p < BurstParticleCount; p++)
+            {
+                Vector2 dir = v.BurstDirs[p];
+                float dist = t * 1.15f;
+                v.BurstGos[p].transform.localPosition = v.LandingPos + new Vector3(dir.x * dist, 0.02f, dir.y * dist);
+                float pScale = Mathf.Lerp(0.24f, 0.06f, t);
+                v.BurstGos[p].transform.localScale = new Vector3(pScale, 1f, pScale);
+                Color pc = CityMeshBuilder.GreenColor;
+                pc.a = 1f - t;
+                SetMatColor(v.BurstMats[p], pc);
+            }
+
+            if (v.LandingTimer <= 0f)
+            {
+                v.LandingRingGo.SetActive(false);
+                for (int p = 0; p < BurstParticleCount; p++)
+                    v.BurstGos[p].SetActive(false);
             }
         }
 
@@ -323,31 +479,83 @@ namespace AirSketch.View
         private void EnsureDroneViews(int count)
         {
             CleanupDroneViews();
-            _droneViews = new GameObject[count];
-            _droneMats = new Material[count];
+
+            if (_sharedQuadMesh == null)
+                _sharedQuadMesh = CreateUnitQuadXZ();
+
+            Texture2D bodyTex = Resources.Load<Texture2D>("Visuals/DroneBody");
+            Texture2D rotorTex = Resources.Load<Texture2D>("Visuals/DroneRotor");
+            Texture2D shadowTex = Resources.Load<Texture2D>("Visuals/DroneShadow");
+            Texture2D ringTex = Resources.Load<Texture2D>("Visuals/PadRing");
+
+            Color shadowCol = CityMeshBuilder.InkColor;
+            shadowCol.a = 0.40f;
+            _shadowMat = CityMeshBuilder.CreateSpriteMaterial(shadowTex, shadowCol);
+            _rotorMat = CityMeshBuilder.CreateSpriteMaterial(rotorTex, Color.white);
+
+            _badgeMats = new Material[3];
+            for (int b = 0; b < 3; b++)
+                _badgeMats[b] = CityMeshBuilder.CreateSpriteMaterial(
+                    Resources.Load<Texture2D>($"Visuals/Badge{b + 1}"), Color.white);
+
+            _droneVisuals = new DroneVisual[count];
             _trails = new DroneTrail[count];
             _trailMat = CityMeshBuilder.CreateVertexColorMaterial();
 
-            Shader shader = Shader.Find("Universal Render Pipeline/Unlit")
-                ?? Shader.Find("Sprites/Default")
-                ?? Shader.Find("Unlit/Color");
-
             for (int i = 0; i < count; i++)
             {
-                var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                go.name = $"DroneView_{i}";
-                go.transform.SetParent(transform, false);
-                go.transform.localScale = new Vector3(0.75f, 0.35f, 1.0f);
-                Destroy(go.GetComponent<Collider>());
-
-                var mat = new Material(shader);
                 Color col = DroneColors[i % DroneColors.Length];
-                if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", col);
-                if (mat.HasProperty("_Color")) mat.SetColor("_Color", col);
-                go.GetComponent<MeshRenderer>().sharedMaterial = mat;
+                var dv = new DroneVisual { BaseColor = col };
 
-                _droneViews[i] = go;
-                _droneMats[i] = mat;
+                dv.Root = new GameObject($"DroneView_{i}");
+                dv.Root.transform.SetParent(transform, false);
+
+                var pivotGo = new GameObject("TiltPivot");
+                pivotGo.transform.SetParent(dv.Root.transform, false);
+                dv.TiltPivot = pivotGo.transform;
+
+                var bodyGo = CreateQuadChild("Body", dv.TiltPivot, _sharedQuadMesh,
+                    CityMeshBuilder.CreateSpriteMaterial(bodyTex, col), out dv.BodyMat);
+                bodyGo.transform.localScale = new Vector3(1.25f, 1f, 1.25f);
+
+                dv.Rotors = new Transform[4];
+                for (int r = 0; r < 4; r++)
+                {
+                    var rotorGo = CreateQuadChild($"Rotor_{r}", dv.TiltPivot, _sharedQuadMesh, _rotorMat, out _);
+                    rotorGo.transform.localPosition = RotorOffsets[r];
+                    rotorGo.transform.localScale = new Vector3(0.52f, 1f, 0.52f);
+                    dv.Rotors[r] = rotorGo.transform;
+                }
+
+                var shadowGo = CreateQuadChild("Shadow", transform, _sharedQuadMesh, _shadowMat, out _);
+                shadowGo.transform.localScale = new Vector3(1.30f, 1f, 1.30f);
+                dv.Shadow = shadowGo.transform;
+
+                if (count > 1)
+                {
+                    var badgeGo = CreateQuadChild("Badge", dv.Root.transform, _sharedQuadMesh, _badgeMats[i % 3], out _);
+                    badgeGo.transform.localPosition = new Vector3(0.46f, 0.08f, 0.46f);
+                    badgeGo.transform.localScale = new Vector3(0.46f, 1f, 0.46f);
+                    dv.Badge = badgeGo.transform;
+                }
+
+                dv.LandingRingGo = CreateQuadChild($"LandingRing_{i}", transform, _sharedQuadMesh,
+                    CityMeshBuilder.CreateSpriteMaterial(ringTex, CityMeshBuilder.GreenColor), out dv.LandingRingMat);
+                dv.LandingRingGo.SetActive(false);
+
+                dv.BurstGos = new GameObject[BurstParticleCount];
+                dv.BurstMats = new Material[BurstParticleCount];
+                dv.BurstDirs = new Vector2[BurstParticleCount];
+                for (int p = 0; p < BurstParticleCount; p++)
+                {
+                    float a = p * (Mathf.PI * 2f / BurstParticleCount);
+                    dv.BurstDirs[p] = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+                    dv.BurstGos[p] = CreateQuadChild($"Burst_{i}_{p}", transform, _sharedQuadMesh,
+                        CityMeshBuilder.CreateSpriteMaterial(null, CityMeshBuilder.GreenColor), out dv.BurstMats[p]);
+                    dv.BurstGos[p].SetActive(false);
+                }
+
+                _droneVisuals[i] = dv;
 
                 var trail = new DroneTrail();
                 var tGo = new GameObject($"DroneTrail_{i}");
@@ -364,18 +572,74 @@ namespace AirSketch.View
             }
         }
 
+        private static GameObject CreateQuadChild(string name, Transform parent, Mesh quad, Material mat, out Material outMat)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            var mf = go.AddComponent<MeshFilter>();
+            mf.sharedMesh = quad;
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = mat;
+            outMat = mat;
+            return go;
+        }
+
+        private static Mesh CreateUnitQuadXZ()
+        {
+            var mesh = new Mesh { name = "DroneUnitQuadXZ" };
+            mesh.SetVertices(new[]
+            {
+                new Vector3(-0.5f, 0f, -0.5f),
+                new Vector3(-0.5f, 0f,  0.5f),
+                new Vector3( 0.5f, 0f,  0.5f),
+                new Vector3( 0.5f, 0f, -0.5f)
+            });
+            mesh.SetUVs(0, new[]
+            {
+                new Vector2(0f, 0f),
+                new Vector2(0f, 1f),
+                new Vector2(1f, 1f),
+                new Vector2(1f, 0f)
+            });
+            mesh.SetTriangles(new[] { 0, 1, 2, 0, 2, 3 }, 0);
+            mesh.RecalculateNormals();
+            return mesh;
+        }
+
+        private static void SetMatColor(Material mat, Color c)
+        {
+            if (mat == null) return;
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", c);
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", c);
+        }
+
         private void CleanupDroneViews()
         {
-            if (_droneViews != null)
+            if (_droneVisuals != null)
             {
-                for (int i = 0; i < _droneViews.Length; i++)
-                    if (_droneViews[i] != null) Destroy(_droneViews[i]);
+                for (int i = 0; i < _droneVisuals.Length; i++)
+                {
+                    DroneVisual dv = _droneVisuals[i];
+                    if (dv == null) continue;
+                    if (dv.Root != null) Destroy(dv.Root);
+                    if (dv.Shadow != null) Destroy(dv.Shadow.gameObject);
+                    if (dv.BodyMat != null) Destroy(dv.BodyMat);
+                    if (dv.LandingRingGo != null) Destroy(dv.LandingRingGo);
+                    if (dv.LandingRingMat != null) Destroy(dv.LandingRingMat);
+                    if (dv.BurstGos != null)
+                        for (int p = 0; p < dv.BurstGos.Length; p++)
+                            if (dv.BurstGos[p] != null) Destroy(dv.BurstGos[p]);
+                    if (dv.BurstMats != null)
+                        for (int p = 0; p < dv.BurstMats.Length; p++)
+                            if (dv.BurstMats[p] != null) Destroy(dv.BurstMats[p]);
+                }
             }
-            if (_droneMats != null)
-            {
-                for (int i = 0; i < _droneMats.Length; i++)
-                    if (_droneMats[i] != null) Destroy(_droneMats[i]);
-            }
+            if (_shadowMat != null) Destroy(_shadowMat);
+            if (_rotorMat != null) Destroy(_rotorMat);
+            if (_badgeMats != null)
+                for (int i = 0; i < _badgeMats.Length; i++)
+                    if (_badgeMats[i] != null) Destroy(_badgeMats[i]);
+
             if (_trails != null)
             {
                 for (int i = 0; i < _trails.Length; i++)
@@ -386,6 +650,11 @@ namespace AirSketch.View
                 }
             }
             if (_trailMat != null) Destroy(_trailMat);
+
+            _droneVisuals = null;
+            _shadowMat = null;
+            _rotorMat = null;
+            _badgeMats = null;
             _trails = null;
             _trailMat = null;
         }
@@ -393,6 +662,7 @@ namespace AirSketch.View
         private void OnDestroy()
         {
             CleanupDroneViews();
+            if (_sharedQuadMesh != null) Destroy(_sharedQuadMesh);
         }
     }
 }
