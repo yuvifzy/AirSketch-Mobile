@@ -33,6 +33,7 @@ namespace AirSketch.Editor
             WriteBadgeDigit($"{OutputDir}/Badge1.png", 1);
             WriteBadgeDigit($"{OutputDir}/Badge2.png", 2);
             WriteBadgeDigit($"{OutputDir}/Badge3.png", 3);
+            WriteSoftCircle($"{OutputDir}/SoftCircle.png");
 
             AssetDatabase.Refresh();
 
@@ -51,6 +52,7 @@ namespace AirSketch.Editor
             ConfigureTexture($"{OutputDir}/Badge1.png", TextureWrapMode.Clamp, FilterMode.Bilinear, false);
             ConfigureTexture($"{OutputDir}/Badge2.png", TextureWrapMode.Clamp, FilterMode.Bilinear, false);
             ConfigureTexture($"{OutputDir}/Badge3.png", TextureWrapMode.Clamp, FilterMode.Bilinear, false);
+            ConfigureTexture($"{OutputDir}/SoftCircle.png", TextureWrapMode.Clamp, FilterMode.Bilinear, true);
 
             AssetDatabase.SaveAssets();
             Debug.Log($"Generated procedural visual assets in {OutputDir}/");
@@ -116,8 +118,29 @@ namespace AirSketch.Editor
                 for (int x = 0; x < size; x++)
                 {
                     float r = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(half, half)) / half;
-                    float dist = Mathf.Abs(r - 0.82f);
-                    float a = 1f - Mathf.SmoothStep(0.055f, 0.095f, dist);
+                    float dist = Mathf.Abs(r - 0.74f);
+                    float ringA = 1f - Mathf.SmoothStep(0.04f, 0.16f, dist);
+                    float edgeFade = 1f - Mathf.SmoothStep(0.84f, 0.94f, r);
+                    px[y * size + x] = new Color(1f, 1f, 1f, ringA * edgeFade);
+                }
+            }
+
+            SavePng(tex, px, path);
+        }
+
+        private static void WriteSoftCircle(string path)
+        {
+            const int size = 64;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            var px = new Color[size * size];
+            float half = size * 0.5f;
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float r = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(half, half)) / half;
+                    float a = 1f - Mathf.SmoothStep(0.35f, 0.90f, r);
                     px[y * size + x] = new Color(1f, 1f, 1f, a);
                 }
             }

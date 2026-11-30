@@ -45,6 +45,7 @@ namespace AirSketch.View
         private Color[] _goalColors;
 
         private Mesh _sharedQuadMesh;
+        private Texture2D _fallbackRingTex;
         private float _windStrength;
         private Vector2 _windOffset;
         private bool _animate = true;
@@ -143,15 +144,17 @@ namespace AirSketch.View
             if (_zoneHatchFilter == null)
             {
                 CreateLayer("ZoneHatch", out _zoneHatchFilter, out _zoneHatchRenderer);
-                _zoneHatchMat = CityMeshBuilder.CreateSpriteMaterial(
-                    Resources.Load<Texture2D>("Visuals/ZoneHatch"), Color.white);
+                Texture2D hatchTex = Resources.Load<Texture2D>("Visuals/ZoneHatch");
+                _zoneHatchMat = CityMeshBuilder.CreateSpriteMaterial(hatchTex, Color.white);
+                _zoneHatchRenderer.enabled = hatchTex != null;
             }
 
             if (_zoneDashFilter == null)
             {
                 CreateLayer("ZoneDash", out _zoneDashFilter, out _zoneDashRenderer);
-                _zoneDashMat = CityMeshBuilder.CreateSpriteMaterial(
-                    Resources.Load<Texture2D>("Visuals/DashedLine"), Color.white);
+                Texture2D dashTex = Resources.Load<Texture2D>("Visuals/DashedLine");
+                _zoneDashMat = CityMeshBuilder.CreateSpriteMaterial(dashTex, Color.white);
+                _zoneDashRenderer.enabled = dashTex != null;
             }
 
             if (_zoneGlowFilter == null)
@@ -165,22 +168,25 @@ namespace AirSketch.View
             if (_startMarksFilter == null)
             {
                 CreateLayer("PadMarksS", out _startMarksFilter, out _startMarksRenderer);
-                _startMarksMat = CityMeshBuilder.CreateSpriteMaterial(
-                    Resources.Load<Texture2D>("Visuals/PadMarkS"), Color.white);
+                Texture2D sTex = Resources.Load<Texture2D>("Visuals/PadMarkS");
+                _startMarksMat = CityMeshBuilder.CreateSpriteMaterial(sTex, Color.white);
+                _startMarksRenderer.enabled = sTex != null;
             }
 
             if (_goalMarksFilter == null)
             {
                 CreateLayer("PadMarksG", out _goalMarksFilter, out _goalMarksRenderer);
-                _goalMarksMat = CityMeshBuilder.CreateSpriteMaterial(
-                    Resources.Load<Texture2D>("Visuals/PadMarkG"), Color.white);
+                Texture2D gTex = Resources.Load<Texture2D>("Visuals/PadMarkG");
+                _goalMarksMat = CityMeshBuilder.CreateSpriteMaterial(gTex, Color.white);
+                _goalMarksRenderer.enabled = gTex != null;
             }
 
             if (_windFilter == null)
             {
                 CreateLayer("WindOverlay", out _windFilter, out _windRenderer);
-                _windMat = CityMeshBuilder.CreateSpriteMaterial(
-                    Resources.Load<Texture2D>("Visuals/WindStreak"), Color.white);
+                Texture2D windTex = Resources.Load<Texture2D>("Visuals/WindStreak");
+                _windMat = CityMeshBuilder.CreateSpriteMaterial(windTex, Color.white);
+                _windRenderer.enabled = windTex != null;
             }
 
             if (_sharedQuadMesh == null)
@@ -201,6 +207,8 @@ namespace AirSketch.View
             if (city.Drones == null || city.Drones.Count == 0) return;
 
             Texture2D ringTex = Resources.Load<Texture2D>("Visuals/PadRing");
+            if (ringTex == null)
+                ringTex = GetOrCreateFallbackRingTex();
             int n = city.Drones.Count;
             _goalPulseGos = new GameObject[n];
             _goalPulseMats = new Material[n];
@@ -282,6 +290,34 @@ namespace AirSketch.View
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", c);
         }
 
+        private Texture2D GetOrCreateFallbackRingTex()
+        {
+            if (_fallbackRingTex != null) return _fallbackRingTex;
+            const int size = 64;
+            _fallbackRingTex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                name = "FallbackPadRing",
+                filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Clamp
+            };
+            var px = new Color[size * size];
+            float half = size * 0.5f;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float r = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(half, half)) / half;
+                    float dist = Mathf.Abs(r - 0.74f);
+                    float ringA = 1f - Mathf.SmoothStep(0.04f, 0.16f, dist);
+                    float edgeFade = 1f - Mathf.SmoothStep(0.84f, 0.94f, r);
+                    px[y * size + x] = new Color(1f, 1f, 1f, ringA * edgeFade);
+                }
+            }
+            _fallbackRingTex.SetPixels(px);
+            _fallbackRingTex.Apply();
+            return _fallbackRingTex;
+        }
+
         private void OnDestroy()
         {
             if (_meshFilter != null && _meshFilter.sharedMesh != null) Destroy(_meshFilter.sharedMesh);
@@ -292,6 +328,7 @@ namespace AirSketch.View
             if (_goalMarksFilter != null && _goalMarksFilter.sharedMesh != null) Destroy(_goalMarksFilter.sharedMesh);
             if (_windFilter != null && _windFilter.sharedMesh != null) Destroy(_windFilter.sharedMesh);
             if (_sharedQuadMesh != null) Destroy(_sharedQuadMesh);
+            if (_fallbackRingTex != null) Destroy(_fallbackRingTex);
 
             DestroyMat(_baseMat);
             DestroyMat(_zoneHatchMat);

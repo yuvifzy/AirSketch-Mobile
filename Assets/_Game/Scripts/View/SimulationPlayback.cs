@@ -82,6 +82,8 @@ namespace AirSketch.View
         private ScoreConfig _scoreConfig;
         private DroneVisual[] _droneVisuals;
         private Mesh _sharedQuadMesh;
+        private Texture2D _fallbackRingTex;
+        private Texture2D _fallbackCircleTex;
         private Material _shadowMat;
         private Material _rotorMat;
         private Material[] _badgeMats;
@@ -489,7 +491,8 @@ namespace AirSketch.View
             Texture2D bodyTex = Resources.Load<Texture2D>("Visuals/DroneBody");
             Texture2D rotorTex = Resources.Load<Texture2D>("Visuals/DroneRotor");
             Texture2D shadowTex = Resources.Load<Texture2D>("Visuals/DroneShadow");
-            Texture2D ringTex = Resources.Load<Texture2D>("Visuals/PadRing");
+            Texture2D ringTex = Resources.Load<Texture2D>("Visuals/PadRing") ?? GetOrCreateFallbackRingTex();
+            Texture2D circleTex = Resources.Load<Texture2D>("Visuals/SoftCircle") ?? GetOrCreateFallbackCircleTex();
 
             Color shadowCol = CityMeshBuilder.InkColor;
             shadowCol.a = 0.40f;
@@ -532,6 +535,7 @@ namespace AirSketch.View
 
                 var shadowGo = CreateQuadChild("Shadow", transform, _sharedQuadMesh, _shadowMat, out _);
                 shadowGo.transform.localScale = new Vector3(1.30f, 1f, 1.30f);
+                if (shadowTex == null) shadowGo.GetComponent<MeshRenderer>().enabled = false;
                 dv.Shadow = shadowGo.transform;
 
                 if (count > 1)
@@ -554,7 +558,7 @@ namespace AirSketch.View
                     float a = p * (Mathf.PI * 2f / BurstParticleCount);
                     dv.BurstDirs[p] = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
                     dv.BurstGos[p] = CreateQuadChild($"Burst_{i}_{p}", transform, _sharedQuadMesh,
-                        CityMeshBuilder.CreateSpriteMaterial(null, CityMeshBuilder.GreenColor), out dv.BurstMats[p]);
+                        CityMeshBuilder.CreateSpriteMaterial(circleTex, CityMeshBuilder.GreenColor), out dv.BurstMats[p]);
                     dv.BurstGos[p].SetActive(false);
                 }
 
@@ -662,10 +666,66 @@ namespace AirSketch.View
             _trailMat = null;
         }
 
+        private Texture2D GetOrCreateFallbackRingTex()
+        {
+            if (_fallbackRingTex != null) return _fallbackRingTex;
+            const int size = 64;
+            _fallbackRingTex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                name = "FallbackLandingRing",
+                filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Clamp
+            };
+            var px = new Color[size * size];
+            float half = size * 0.5f;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float r = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(half, half)) / half;
+                    float dist = Mathf.Abs(r - 0.74f);
+                    float ringA = 1f - Mathf.SmoothStep(0.04f, 0.16f, dist);
+                    float edgeFade = 1f - Mathf.SmoothStep(0.84f, 0.94f, r);
+                    px[y * size + x] = new Color(1f, 1f, 1f, ringA * edgeFade);
+                }
+            }
+            _fallbackRingTex.SetPixels(px);
+            _fallbackRingTex.Apply();
+            return _fallbackRingTex;
+        }
+
+        private Texture2D GetOrCreateFallbackCircleTex()
+        {
+            if (_fallbackCircleTex != null) return _fallbackCircleTex;
+            const int size = 32;
+            _fallbackCircleTex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                name = "FallbackSoftCircle",
+                filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Clamp
+            };
+            var px = new Color[size * size];
+            float half = size * 0.5f;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float r = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(half, half)) / half;
+                    float a = 1f - Mathf.SmoothStep(0.35f, 0.90f, r);
+                    px[y * size + x] = new Color(1f, 1f, 1f, a);
+                }
+            }
+            _fallbackCircleTex.SetPixels(px);
+            _fallbackCircleTex.Apply();
+            return _fallbackCircleTex;
+        }
+
         private void OnDestroy()
         {
             CleanupDroneViews();
             if (_sharedQuadMesh != null) Destroy(_sharedQuadMesh);
+            if (_fallbackRingTex != null) Destroy(_fallbackRingTex);
+            if (_fallbackCircleTex != null) Destroy(_fallbackCircleTex);
         }
     }
 }
