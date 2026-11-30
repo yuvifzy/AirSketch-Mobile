@@ -26,6 +26,13 @@ namespace AirSketch.Editor
             WriteWindStreak($"{OutputDir}/WindStreak.png");
             WriteChevron($"{OutputDir}/Chevron.png");
             WriteWaypointRing($"{OutputDir}/WaypointRing.png");
+            WriteDroneBody($"{OutputDir}/DroneBody.png");
+            WriteDroneRotor($"{OutputDir}/DroneRotor.png");
+            WriteDroneShadow($"{OutputDir}/DroneShadow.png");
+            WriteSparkle($"{OutputDir}/Sparkle.png");
+            WriteBadgeDigit($"{OutputDir}/Badge1.png", 1);
+            WriteBadgeDigit($"{OutputDir}/Badge2.png", 2);
+            WriteBadgeDigit($"{OutputDir}/Badge3.png", 3);
 
             AssetDatabase.Refresh();
 
@@ -37,6 +44,13 @@ namespace AirSketch.Editor
             ConfigureTexture($"{OutputDir}/WindStreak.png", TextureWrapMode.Repeat, FilterMode.Bilinear, false);
             ConfigureTexture($"{OutputDir}/Chevron.png", TextureWrapMode.Clamp, FilterMode.Bilinear, true);
             ConfigureTexture($"{OutputDir}/WaypointRing.png", TextureWrapMode.Clamp, FilterMode.Bilinear, true);
+            ConfigureTexture($"{OutputDir}/DroneBody.png", TextureWrapMode.Clamp, FilterMode.Bilinear, false);
+            ConfigureTexture($"{OutputDir}/DroneRotor.png", TextureWrapMode.Clamp, FilterMode.Bilinear, false);
+            ConfigureTexture($"{OutputDir}/DroneShadow.png", TextureWrapMode.Clamp, FilterMode.Bilinear, false);
+            ConfigureTexture($"{OutputDir}/Sparkle.png", TextureWrapMode.Clamp, FilterMode.Bilinear, true);
+            ConfigureTexture($"{OutputDir}/Badge1.png", TextureWrapMode.Clamp, FilterMode.Bilinear, false);
+            ConfigureTexture($"{OutputDir}/Badge2.png", TextureWrapMode.Clamp, FilterMode.Bilinear, false);
+            ConfigureTexture($"{OutputDir}/Badge3.png", TextureWrapMode.Clamp, FilterMode.Bilinear, false);
 
             AssetDatabase.SaveAssets();
             Debug.Log($"Generated procedural visual assets in {OutputDir}/");
@@ -244,6 +258,212 @@ namespace AirSketch.Editor
                     float dist = Mathf.Abs(r - 0.64f);
                     float a = 1f - Mathf.SmoothStep(0.14f, 0.22f, dist);
                     px[y * size + x] = new Color(1f, 1f, 1f, a);
+                }
+            }
+
+            SavePng(tex, px, path);
+        }
+
+        private static void WriteDroneBody(string path)
+        {
+            const int size = 128;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            var px = new Color[size * size];
+            float invHalf = 2f / size;
+            float aa = 2.5f * invHalf;
+
+            Color ink = new Color32(0x11, 0x11, 0x11, 0xFF);
+            Color cream = new Color32(0xFF, 0xF6, 0xE5, 0xFF);
+
+            Vector2[] armA = { new Vector2(-0.62f, -0.62f), new Vector2(0.62f, 0.62f) };
+            Vector2[] armB = { new Vector2(-0.62f, 0.62f), new Vector2(0.62f, -0.62f) };
+            Vector2[] nose = { new Vector2(0.0f, 0.36f), new Vector2(0.0f, 0.68f) };
+
+            for (int y = 0; y < size; y++)
+            {
+                float ny = (y + 0.5f) * invHalf - 1f;
+                for (int x = 0; x < size; x++)
+                {
+                    float nx = (x + 0.5f) * invHalf - 1f;
+                    var p = new Vector2(nx, ny);
+
+                    float dArms = Mathf.Min(
+                        DistToSegment(p, armA[0], armA[1]) - 0.085f,
+                        DistToSegment(p, armB[0], armB[1]) - 0.085f);
+
+                    // Rounded square body
+                    Vector2 q = new Vector2(Mathf.Abs(nx) - 0.22f, Mathf.Abs(ny) - 0.26f);
+                    float dBody = Vector2.Distance(Vector2.Max(q, Vector2.zero), Vector2.zero)
+                                  + Mathf.Min(Mathf.Max(q.x, q.y), 0f) - 0.14f;
+
+                    float dShape = Mathf.Min(dArms, dBody);
+                    float dNose = DistToSegment(p, nose[0], nose[1]) - 0.065f;
+
+                    if (dShape > aa && dNose > aa)
+                    {
+                        px[y * size + x] = Color.clear;
+                    }
+                    else if (dNose <= 0f)
+                    {
+                        px[y * size + x] = cream;
+                    }
+                    else if (dShape > -0.055f)
+                    {
+                        float a = 1f - Mathf.SmoothStep(0f, aa, dShape);
+                        px[y * size + x] = new Color(ink.r, ink.g, ink.b, a);
+                    }
+                    else
+                    {
+                        px[y * size + x] = Color.white;
+                    }
+                }
+            }
+
+            SavePng(tex, px, path);
+        }
+
+        private static void WriteDroneRotor(string path)
+        {
+            const int size = 64;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            var px = new Color[size * size];
+            float invHalf = 2f / size;
+            float aa = 2.5f * invHalf;
+
+            Color ink = new Color32(0x11, 0x11, 0x11, 0xFF);
+            Vector2 bladeA = new Vector2(-0.78f, 0f);
+            Vector2 bladeB = new Vector2(0.78f, 0f);
+
+            for (int y = 0; y < size; y++)
+            {
+                float ny = (y + 0.5f) * invHalf - 1f;
+                for (int x = 0; x < size; x++)
+                {
+                    float nx = (x + 0.5f) * invHalf - 1f;
+                    var p = new Vector2(nx, ny);
+                    float r = p.magnitude;
+
+                    float dRing = Mathf.Abs(r - 0.82f) - 0.045f;
+                    float dBlade = DistToSegment(p, bladeA, bladeB) - 0.11f;
+                    float dHub = r - 0.18f;
+
+                    if (dHub <= aa)
+                    {
+                        float a = 1f - Mathf.SmoothStep(0f, aa, dHub);
+                        px[y * size + x] = new Color(ink.r, ink.g, ink.b, a);
+                    }
+                    else if (dBlade <= aa)
+                    {
+                        float a = 1f - Mathf.SmoothStep(0f, aa, dBlade);
+                        px[y * size + x] = new Color(1f, 1f, 1f, a * 0.85f);
+                    }
+                    else if (dRing <= aa)
+                    {
+                        float a = 1f - Mathf.SmoothStep(0f, aa, dRing);
+                        px[y * size + x] = new Color(ink.r, ink.g, ink.b, a * 0.45f);
+                    }
+                    else
+                    {
+                        px[y * size + x] = Color.clear;
+                    }
+                }
+            }
+
+            SavePng(tex, px, path);
+        }
+
+        private static void WriteDroneShadow(string path)
+        {
+            const int size = 64;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            var px = new Color[size * size];
+            float invHalf = 2f / size;
+
+            for (int y = 0; y < size; y++)
+            {
+                float ny = (y + 0.5f) * invHalf - 1f;
+                for (int x = 0; x < size; x++)
+                {
+                    float nx = (x + 0.5f) * invHalf - 1f;
+                    float r = Mathf.Sqrt(nx * nx + ny * ny);
+                    float a = (1f - Mathf.SmoothStep(0.25f, 0.92f, r)) * 0.42f;
+                    px[y * size + x] = new Color(1f, 1f, 1f, a);
+                }
+            }
+
+            SavePng(tex, px, path);
+        }
+
+        private static void WriteSparkle(string path)
+        {
+            const int size = 64;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            var px = new Color[size * size];
+            float invHalf = 2f / size;
+
+            for (int y = 0; y < size; y++)
+            {
+                float ny = Mathf.Abs((y + 0.5f) * invHalf - 1f);
+                for (int x = 0; x < size; x++)
+                {
+                    float nx = Mathf.Abs((x + 0.5f) * invHalf - 1f);
+                    float star = Mathf.Pow(Mathf.Max(0f, 1f - nx), 2.5f) * Mathf.Pow(Mathf.Max(0f, 1f - ny * 4.5f), 1.5f)
+                               + Mathf.Pow(Mathf.Max(0f, 1f - ny), 2.5f) * Mathf.Pow(Mathf.Max(0f, 1f - nx * 4.5f), 1.5f);
+                    float a = Mathf.Clamp01(star * 1.4f);
+                    px[y * size + x] = new Color(1f, 1f, 1f, a);
+                }
+            }
+
+            SavePng(tex, px, path);
+        }
+
+        private static void WriteBadgeDigit(string path, int digit)
+        {
+            const int size = 64;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            var px = new Color[size * size];
+            float invHalf = 2f / size;
+            float aa = 2.5f * invHalf;
+
+            Color ink = new Color32(0x11, 0x11, 0x11, 0xFF);
+            Color cream = new Color32(0xFF, 0xF6, 0xE5, 0xFF);
+
+            Vector2[] segs = digit switch
+            {
+                1 => new[] { new Vector2(-0.14f, 0.30f), new Vector2(0.04f, 0.45f), new Vector2(0.04f, -0.45f) },
+                2 => new[] { new Vector2(-0.26f, 0.32f), new Vector2(0.02f, 0.46f), new Vector2(0.26f, 0.28f), new Vector2(-0.26f, -0.42f), new Vector2(0.28f, -0.42f) },
+                _ => new[] { new Vector2(-0.26f, 0.36f), new Vector2(0.24f, 0.36f), new Vector2(-0.02f, 0.02f), new Vector2(0.26f, -0.18f), new Vector2(0.14f, -0.44f), new Vector2(-0.26f, -0.38f) }
+            };
+
+            for (int y = 0; y < size; y++)
+            {
+                float ny = (y + 0.5f) * invHalf - 1f;
+                for (int x = 0; x < size; x++)
+                {
+                    float nx = (x + 0.5f) * invHalf - 1f;
+                    var p = new Vector2(nx, ny);
+                    float r = p.magnitude;
+
+                    if (r > 0.92f)
+                    {
+                        px[y * size + x] = Color.clear;
+                        continue;
+                    }
+                    if (r > 0.78f)
+                    {
+                        float a = 1f - Mathf.SmoothStep(0.86f, 0.92f, r);
+                        px[y * size + x] = new Color(ink.r, ink.g, ink.b, a);
+                        continue;
+                    }
+
+                    float minD = float.MaxValue;
+                    for (int i = 0; i < segs.Length - 1; i++)
+                    {
+                        float d = DistToSegment(p, segs[i], segs[i + 1]);
+                        if (d < minD) minD = d;
+                    }
+                    float digitA = 1f - Mathf.SmoothStep(0.11f - aa, 0.11f + aa, minD);
+                    px[y * size + x] = Color.Lerp(ink, cream, digitA);
                 }
             }
 
