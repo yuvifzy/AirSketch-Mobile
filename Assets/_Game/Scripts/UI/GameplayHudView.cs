@@ -318,7 +318,7 @@ namespace AirSketch.UI
 
         private void RefreshStatusSticker()
         {
-            if (_statusSticker == null || _drawer == null) return;
+            if (_statusSticker == null || _drawer == null || _theme == null) return;
 
             bool hasCollision = false;
             bool hasZone = false;
@@ -341,22 +341,23 @@ namespace AirSketch.UI
                 }
             }
 
-            Color green = _theme != null ? _theme.Green : new Color32(0x2E, 0xD4, 0x7A, 0xFF);
-            Color amber = _theme != null ? _theme.Amber : new Color32(0xFF, 0xB0, 0x20, 0xFF);
-            Color red   = _theme != null ? _theme.Red   : new Color32(0xFF, 0x4D, 0x4D, 0xFF);
-            Color ink   = _theme != null ? _theme.Ink   : new Color32(0x11, 0x11, 0x11, 0xFF);
+            Color green = _theme.Green;
+            Color amber = _theme.Amber;
+            Color red = _theme.Red;
+            Color ink = _theme.Ink;
+            Color cream = _theme.Cream;
 
             if (hasCollision)
             {
                 _statusSticker.SetText("COLLISION!");
-                _statusSticker.ApplyTheme(_theme, red, _theme != null ? _theme.Cream : Color.white);
-                SetStatusIcon(_statusWarnSprite, _theme != null ? _theme.Cream : Color.white);
+                _statusSticker.ApplyTheme(_theme, red, cream);
+                SetStatusIcon(_statusWarnSprite, cream);
             }
             else if (hasZone)
             {
                 _statusSticker.SetText("WARNING: ZONE");
-                _statusSticker.ApplyTheme(_theme, red, _theme != null ? _theme.Cream : Color.white);
-                SetStatusIcon(_statusWarnSprite, _theme != null ? _theme.Cream : Color.white);
+                _statusSticker.ApplyTheme(_theme, red, cream);
+                SetStatusIcon(_statusWarnSprite, cream);
             }
             else if (hasNearMiss)
             {

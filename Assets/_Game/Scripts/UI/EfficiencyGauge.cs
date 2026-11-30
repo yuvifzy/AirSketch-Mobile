@@ -15,6 +15,7 @@ namespace AirSketch.UI
         [SerializeField] private float _tweenDuration = 0.28f;
 
         private TweenTimer _needleTween;
+        private TweenTimer _valueTween;
         private float _startAngle = 90f;
         private float _targetAngle = 90f;
         private float _currentAngle = 90f;
@@ -32,6 +33,8 @@ namespace AirSketch.UI
         public void SetEfficiencyImmediate(float efficiency)
         {
             float clamped = Mathf.Clamp(efficiency, 0f, 100f);
+            _needleTween = default;
+            _valueTween = default;
             _startEfficiency = clamped;
             _targetEfficiency = clamped;
             _displayedEfficiency = clamped;
@@ -50,20 +53,27 @@ namespace AirSketch.UI
             _startAngle = _currentAngle;
             _targetAngle = ValueToAngle(clamped);
             _needleTween.Start(_tweenDuration, TweenTimer.EaseOutBack);
+            _valueTween.Start(_tweenDuration, TweenTimer.EaseOutCubic);
         }
 
         private void Update()
         {
-            if (!_needleTween.IsActive)
-                return;
+            float dt = Time.unscaledDeltaTime;
 
-            _needleTween.Step(Time.unscaledDeltaTime, out float t);
-            _currentAngle = Mathf.LerpUnclamped(_startAngle, _targetAngle, t);
-            if (_needleRect != null)
-                _needleRect.localRotation = Quaternion.Euler(0f, 0f, _currentAngle);
+            if (_needleTween.IsActive)
+            {
+                _needleTween.Step(dt, out float needleT);
+                _currentAngle = Mathf.LerpUnclamped(_startAngle, _targetAngle, needleT);
+                if (_needleRect != null)
+                    _needleRect.localRotation = Quaternion.Euler(0f, 0f, _currentAngle);
+            }
 
-            _displayedEfficiency = Mathf.Clamp(Mathf.Lerp(_startEfficiency, _targetEfficiency, Mathf.Clamp01(t)), 0f, 100f);
-            UpdateLabel(_displayedEfficiency);
+            if (_valueTween.IsActive)
+            {
+                _valueTween.Step(dt, out float valueT);
+                _displayedEfficiency = Mathf.Lerp(_startEfficiency, _targetEfficiency, valueT);
+                UpdateLabel(_displayedEfficiency);
+            }
         }
 
         private void UpdateLabel(float eff)
