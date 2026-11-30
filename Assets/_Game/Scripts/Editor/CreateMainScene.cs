@@ -548,7 +548,7 @@ namespace AirSketch.Editor
             tmp.fontSize = size;
             tmp.color = color;
             tmp.alignment = TextAlignmentOptions.Center;
-            tmp.extraPadding = true;
+            tmp.extraPadding = false;
             tmp.overflowMode = TextOverflowModes.Overflow;
             tmp.raycastTarget = false;
             if (font != null) tmp.font = font;
