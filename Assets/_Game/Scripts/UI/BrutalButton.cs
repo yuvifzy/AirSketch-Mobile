@@ -93,11 +93,31 @@ namespace AirSketch.UI
             if (!interactable && _isPressed)
                 ReleaseVisual();
 
+            if (_shadowImage != null)
+                _shadowImage.enabled = interactable;
+
+            if (_highlightImage != null)
+                _highlightImage.enabled = interactable;
+
+            if (_borderImage != null)
+            {
+                Color bc = _borderImage.color;
+                bc.a = interactable ? 1f : 0.40f;
+                _borderImage.color = bc;
+            }
+
             if (_faceImage != null)
             {
                 Color c = _faceImage.color;
-                c.a = interactable ? 1f : 0.45f;
+                c.a = interactable ? 1f : 0.36f;
                 _faceImage.color = c;
+            }
+
+            if (_label != null)
+            {
+                Color lc = _label.color;
+                lc.a = interactable ? 1f : 0.45f;
+                _label.color = lc;
             }
         }
 
