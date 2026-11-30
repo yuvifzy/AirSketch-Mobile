@@ -127,7 +127,7 @@ namespace AirSketch.UI
                 _levelNameLabel.text = levelTitle;
 
             if (_weatherSticker != null)
-                _weatherSticker.SetText(weatherName.ToUpperInvariant());
+                _weatherSticker.SetText($"WEATHER: {weatherName.ToUpperInvariant()}");
 
             if (_windArrow != null)
             {

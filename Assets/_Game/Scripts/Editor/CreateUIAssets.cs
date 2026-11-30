@@ -42,16 +42,10 @@ namespace AirSketch.Editor
         {
             WriteStarPng($"{SpriteDir}/StarFilled.png", filled: true);
             WriteStarPng($"{SpriteDir}/StarEmpty.png", filled: false);
-            WriteGaugeArcPng($"{SpriteDir}/GaugeArc.png");
-            WriteCirclePng($"{SpriteDir}/GaugeHub.png");
-            WriteNeedlePng($"{SpriteDir}/GaugeNeedle.png");
             AssetDatabase.Refresh();
 
             ConfigureSpriteImporter($"{SpriteDir}/StarFilled.png");
             ConfigureSpriteImporter($"{SpriteDir}/StarEmpty.png");
-            ConfigureSpriteImporter($"{SpriteDir}/GaugeArc.png");
-            ConfigureSpriteImporter($"{SpriteDir}/GaugeHub.png");
-            ConfigureSpriteImporter($"{SpriteDir}/GaugeNeedle.png", new Vector2(0.5f, 0.1f));
         }
 
         private static void ConfigureSpriteImporter(string path, Vector2? pivot = null)
@@ -106,82 +100,6 @@ namespace AirSketch.Editor
                         px[y * size + x] = ink;
                     else
                         px[y * size + x] = fillCol;
-                }
-            }
-
-            tex.SetPixels(px);
-            tex.Apply();
-            File.WriteAllBytes(path, tex.EncodeToPNG());
-            Object.DestroyImmediate(tex);
-        }
-
-        private static void WriteGaugeArcPng(string path)
-        {
-            const int size = 256;
-            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
-            var px = new Color[size * size];
-            float cx = size * 0.5f;
-            float cy = size * 0.5f;
-            float rOuter = size * 0.48f;
-            float rInner = size * 0.32f;
-
-            for (int y = 0; y < size; y++)
-            {
-                for (int x = 0; x < size; x++)
-                {
-                    float dx = x + 0.5f - cx;
-                    float dy = y + 0.5f - cy;
-                    float r = Mathf.Sqrt(dx * dx + dy * dy);
-                    px[y * size + x] = (r >= rInner && r <= rOuter) ? Color.white : Color.clear;
-                }
-            }
-
-            tex.SetPixels(px);
-            tex.Apply();
-            File.WriteAllBytes(path, tex.EncodeToPNG());
-            Object.DestroyImmediate(tex);
-        }
-
-        private static void WriteCirclePng(string path)
-        {
-            const int size = 64;
-            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
-            var px = new Color[size * size];
-            float c = size * 0.5f;
-            float r = size * 0.46f;
-
-            for (int y = 0; y < size; y++)
-            {
-                for (int x = 0; x < size; x++)
-                {
-                    float dx = x + 0.5f - c;
-                    float dy = y + 0.5f - c;
-                    px[y * size + x] = (dx * dx + dy * dy <= r * r) ? Color.white : Color.clear;
-                }
-            }
-
-            tex.SetPixels(px);
-            tex.Apply();
-            File.WriteAllBytes(path, tex.EncodeToPNG());
-            Object.DestroyImmediate(tex);
-        }
-
-        private static void WriteNeedlePng(string path)
-        {
-            const int w = 32;
-            const int h = 128;
-            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
-            var px = new Color[w * h];
-            float cx = w * 0.5f;
-
-            for (int y = 0; y < h; y++)
-            {
-                float t = (float)y / (h - 1);
-                float halfW = Mathf.Lerp(8f, 1.5f, t);
-                for (int x = 0; x < w; x++)
-                {
-                    float dx = Mathf.Abs(x + 0.5f - cx);
-                    px[y * w + x] = (dx <= halfW) ? Color.white : Color.clear;
                 }
             }
 
@@ -447,15 +365,14 @@ namespace AirSketch.Editor
             rootRect.anchoredPosition = pos;
             rootRect.sizeDelta = new Vector2(300f, 180f);
 
-            Sprite arcSprite = AssetDatabase.LoadAssetAtPath<Sprite>($"{SpriteDir}/GaugeArc.png");
+            Sprite arcSprite = AssetDatabase.LoadAssetAtPath<Sprite>($"{GenerateVisualAssets.OutputDir}/GaugeArc.png");
             if (arcSprite == null)
-            {
-                EnsureDir(SpriteDir);
-                GenerateSprites();
-                arcSprite = AssetDatabase.LoadAssetAtPath<Sprite>($"{SpriteDir}/GaugeArc.png");
-            }
-            Sprite hubSprite = AssetDatabase.LoadAssetAtPath<Sprite>($"{SpriteDir}/GaugeHub.png");
-            Sprite needleSprite = AssetDatabase.LoadAssetAtPath<Sprite>($"{SpriteDir}/GaugeNeedle.png");
+                GenerateVisualAssets.Generate();
+            arcSprite = AssetDatabase.LoadAssetAtPath<Sprite>($"{GenerateVisualAssets.OutputDir}/GaugeArc.png");
+            Sprite hubSprite = AssetDatabase.LoadAssetAtPath<Sprite>($"{GenerateVisualAssets.OutputDir}/GaugeHub.png");
+            Sprite needleSprite = AssetDatabase.LoadAssetAtPath<Sprite>($"{GenerateVisualAssets.OutputDir}/GaugeNeedle.png");
+            if (arcSprite == null || hubSprite == null || needleSprite == null)
+                throw new System.InvalidOperationException("Gauge sprites were not generated in the visual assets folder.");
 
             Vector2 arcSize = new Vector2(240f, 240f);
             Vector2 arcPos = new Vector2(0f, -30f);

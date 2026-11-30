@@ -5,7 +5,7 @@ using UnityEngine;
 namespace AirSketch.Editor
 {
     /// <summary>
-    /// Procedurally generates all 2D map, pad, zone, wind, and path sprites/textures
+    /// Procedurally generates map, HUD, pad, zone, wind, and path sprites/textures
     /// into Assets/_Game/Resources/Visuals/ via AirSketch/Generate Visual Assets.
     /// </summary>
     public static class GenerateVisualAssets
@@ -37,6 +37,9 @@ namespace AirSketch.Editor
             WriteBoltIcon($"{OutputDir}/BoltIcon.png");
             WriteStatusOkIcon($"{OutputDir}/StatusOkIcon.png");
             WriteStatusWarnIcon($"{OutputDir}/StatusWarnIcon.png");
+            WriteGaugeArc($"{OutputDir}/GaugeArc.png");
+            WriteGaugeHub($"{OutputDir}/GaugeHub.png");
+            WriteGaugeNeedle($"{OutputDir}/GaugeNeedle.png");
 
             AssetDatabase.Refresh();
 
@@ -59,6 +62,9 @@ namespace AirSketch.Editor
             ConfigureTexture($"{OutputDir}/BoltIcon.png", TextureWrapMode.Clamp, FilterMode.Bilinear, true);
             ConfigureTexture($"{OutputDir}/StatusOkIcon.png", TextureWrapMode.Clamp, FilterMode.Bilinear, true);
             ConfigureTexture($"{OutputDir}/StatusWarnIcon.png", TextureWrapMode.Clamp, FilterMode.Bilinear, true);
+            ConfigureTexture($"{OutputDir}/GaugeArc.png", TextureWrapMode.Clamp, FilterMode.Bilinear, true);
+            ConfigureTexture($"{OutputDir}/GaugeHub.png", TextureWrapMode.Clamp, FilterMode.Bilinear, true);
+            ConfigureTexture($"{OutputDir}/GaugeNeedle.png", TextureWrapMode.Clamp, FilterMode.Bilinear, true);
 
             AssetDatabase.SaveAssets();
             Debug.Log($"Generated procedural visual assets in {OutputDir}/");
@@ -148,6 +154,75 @@ namespace AirSketch.Editor
                     float r = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(half, half)) / half;
                     float a = 1f - Mathf.SmoothStep(0.35f, 0.90f, r);
                     px[y * size + x] = new Color(1f, 1f, 1f, a);
+                }
+            }
+
+            SavePng(tex, px, path);
+        }
+
+        private static void WriteGaugeArc(string path)
+        {
+            const int size = 256;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            var px = new Color[size * size];
+            float center = size * 0.5f;
+            float outerRadius = size * 0.48f;
+            float innerRadius = size * 0.32f;
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = x + 0.5f - center;
+                    float dy = y + 0.5f - center;
+                    float radius = Mathf.Sqrt(dx * dx + dy * dy);
+                    float outerAlpha = 1f - Mathf.SmoothStep(outerRadius - 1f, outerRadius + 1f, radius);
+                    float innerAlpha = Mathf.SmoothStep(innerRadius - 1f, innerRadius + 1f, radius);
+                    px[y * size + x] = new Color(1f, 1f, 1f, outerAlpha * innerAlpha);
+                }
+            }
+
+            SavePng(tex, px, path);
+        }
+
+        private static void WriteGaugeHub(string path)
+        {
+            const int size = 64;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            var px = new Color[size * size];
+            float center = size * 0.5f;
+            float radius = size * 0.46f;
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = x + 0.5f - center;
+                    float dy = y + 0.5f - center;
+                    px[y * size + x] = (dx * dx + dy * dy <= radius * radius) ? Color.white : Color.clear;
+                }
+            }
+
+            SavePng(tex, px, path);
+        }
+
+        private static void WriteGaugeNeedle(string path)
+        {
+            const int width = 32;
+            const int height = 128;
+            var tex = new Texture2D(width, height, TextureFormat.RGBA32, false);
+            var px = new Color[width * height];
+            float center = width * 0.5f;
+
+            for (int y = 0; y < height; y++)
+            {
+                float t = (float)y / (height - 1);
+                float halfWidth = Mathf.Lerp(8f, 1.5f, t);
+                for (int x = 0; x < width; x++)
+                {
+                    float distance = Mathf.Abs(x + 0.5f - center);
+                    float alpha = 1f - Mathf.SmoothStep(halfWidth - 1f, halfWidth + 1f, distance);
+                    px[y * width + x] = new Color(1f, 1f, 1f, alpha);
                 }
             }
 

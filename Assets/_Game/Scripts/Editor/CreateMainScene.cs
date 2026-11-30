@@ -103,6 +103,15 @@ namespace AirSketch.Editor
             Debug.Log($"Created Main scene at {ScenePath}");
         }
 
+        [MenuItem("AirSketch/Rebuild Gameplay HUD")]
+        public static void RebuildGameplayHud()
+        {
+            GenerateVisualAssets.Generate();
+            CreateUIAssets.Create();
+            Create();
+            CreateGameplayScene.Create();
+        }
+
         private static GameObject BuildSplash(Transform parent, ThemeConfig theme, ScreenManager manager)
         {
             GameObject root = CreateScreenRoot("SplashScreen", parent, theme.Cream);
@@ -414,11 +423,12 @@ namespace AirSketch.Editor
             return root;
         }
 
-        private static GameObject BuildGameplayHud(
+        internal static GameObject BuildGameplayHud(
             Transform parent,
             ThemeConfig theme,
             out GameplayHudView hud,
-            out BrutalButton launchBtn)
+            out BrutalButton launchBtn,
+            bool includeBackButton = true)
         {
             var root = new GameObject("GameplayScreen", typeof(RectTransform));
             root.transform.SetParent(parent, false);
@@ -440,13 +450,17 @@ namespace AirSketch.Editor
             topRect.anchoredPosition = new Vector2(0f, -14f);
             topRect.sizeDelta = new Vector2(-36f, 72f);
 
-            BrutalButton backBtn = CreateButton(topBar.transform, theme, "BACK", theme.Cream, theme.Ink,
-                Vector2.zero, new Vector2(130f, 58f));
-            var backRect = backBtn.GetComponent<RectTransform>();
-            backRect.anchorMin = new Vector2(0f, 0.5f);
-            backRect.anchorMax = new Vector2(0f, 0.5f);
-            backRect.pivot = new Vector2(0f, 0.5f);
-            backRect.anchoredPosition = Vector2.zero;
+            BrutalButton backBtn = null;
+            if (includeBackButton)
+            {
+                backBtn = CreateButton(topBar.transform, theme, "BACK", theme.Cream, theme.Ink,
+                    Vector2.zero, new Vector2(130f, 58f));
+                var backRect = backBtn.GetComponent<RectTransform>();
+                backRect.anchorMin = new Vector2(0f, 0.5f);
+                backRect.anchorMax = new Vector2(0f, 0.5f);
+                backRect.pivot = new Vector2(0f, 0.5f);
+                backRect.anchoredPosition = Vector2.zero;
+            }
 
             TMP_Text levelName = CreateText("LevelName", topBar.transform, "1. BANGALORE", 34f, theme.HeadingFont, theme.Ink,
                 new Vector2(-20f, 0f), new Vector2(440f, 60f));
@@ -457,8 +471,8 @@ namespace AirSketch.Editor
             wRect.anchorMax = new Vector2(1f, 0.5f);
             wRect.pivot = new Vector2(1f, 0.5f);
             wRect.anchoredPosition = new Vector2(-56f, 0f);
-            wRect.sizeDelta = new Vector2(200f, 52f);
-            weatherSticker.SetText("CLEAR", -2.0f);
+            wRect.sizeDelta = new Vector2(240f, 52f);
+            weatherSticker.SetText("WEATHER: CLEAR", -2.0f);
             weatherSticker.ApplyTheme(theme, theme.Amber);
 
             var windGo = new GameObject("WindArrow", typeof(RectTransform));
