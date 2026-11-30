@@ -168,13 +168,6 @@ namespace AirSketch.App
             TransitionTo(GameState.Planning);
         }
 
-        public void ReturnToBriefing()
-        {
-            if (State != GameState.Planning)
-                throw new InvalidOperationException($"Cannot return to briefing from state {State}.");
-            TransitionTo(GameState.Briefing);
-        }
-
         public void ReturnToMenu()
         {
             TransitionTo(GameState.Menu);

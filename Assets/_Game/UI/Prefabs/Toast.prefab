@@ -421,6 +421,8 @@ MonoBehaviour:
   _borderImage: {fileID: 4027525830268508210}
   _faceRect: {fileID: 666713043414181417}
   _faceImage: {fileID: 4340347068574582825}
+  _innerBorderImage: {fileID: 0}
+  _cornerNotches: []
 --- !u!114 &2922559450913191059
 MonoBehaviour:
   m_ObjectHideFlags: 0

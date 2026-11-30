@@ -217,11 +217,6 @@ namespace AirSketch.Tests.EditMode
             flow.StartPlanning();
             Assert.That(flow.State, Is.EqualTo(GameState.Planning));
             Assert.That(flow.SelectedLevel.Id, Is.EqualTo(2));
-
-            // Back from Planning to Briefing
-            flow.ReturnToBriefing();
-            Assert.That(flow.State, Is.EqualTo(GameState.Briefing));
-            Assert.Throws<InvalidOperationException>(() => flow.ReturnToBriefing());
         }
     }
 }
