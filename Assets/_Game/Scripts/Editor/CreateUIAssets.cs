@@ -460,18 +460,18 @@ namespace AirSketch.Editor
             Vector2 arcSize = new Vector2(240f, 240f);
             Vector2 arcPos = new Vector2(0f, -30f);
 
-            AddArcBand(go.transform, "BandInkRim", arcSprite, theme.Ink, arcPos, arcSize + new Vector2(10f, 10f), 0f, 0.50f);
-            AddArcBand(go.transform, "BandRed", arcSprite, theme.Red, arcPos, arcSize, 0f, 0.20f);
-            AddArcBand(go.transform, "BandAmber", arcSprite, theme.Amber, arcPos, arcSize, -72f, 0.125f);
-            AddArcBand(go.transform, "BandGreen", arcSprite, theme.Green, arcPos, arcSize, -117f, 0.10f);
-            AddArcBand(go.transform, "BandBlue", arcSprite, theme.Blue, arcPos, arcSize, -153f, 0.075f);
+            AddArcBand180(go.transform, "BandInkRim", arcSprite, theme.Ink, arcPos, arcSize + new Vector2(10f, 10f), 1.00f);
+            AddArcBand180(go.transform, "BandBlue", arcSprite, theme.Blue, arcPos, arcSize, 1.00f);
+            AddArcBand180(go.transform, "BandGreen", arcSprite, theme.Green, arcPos, arcSize, 0.85f);
+            AddArcBand180(go.transform, "BandAmber", arcSprite, theme.Amber, arcPos, arcSize, 0.65f);
+            AddArcBand180(go.transform, "BandRed", arcSprite, theme.Red, arcPos, arcSize, 0.40f);
 
-            // Radial tick marks at 0%, 40%, 65%, 85%, 100%
-            float[] tickPcts = { 0f, 40f, 65f, 85f, 100f };
-            for (int i = 0; i < tickPcts.Length; i++)
+            // Radial tick marks every 10 (0..100)
+            for (int pct = 0; pct <= 100; pct += 10)
             {
-                float angleDeg = Mathf.Lerp(90f, -90f, tickPcts[i] * 0.01f);
-                var tickGo = new GameObject($"Tick_{i}", typeof(RectTransform));
+                bool major = (pct % 50) == 0;
+                float angleDeg = Mathf.Lerp(90f, -90f, pct * 0.01f);
+                var tickGo = new GameObject($"Tick_{pct}", typeof(RectTransform));
                 tickGo.transform.SetParent(go.transform, false);
                 var tRect = tickGo.GetComponent<RectTransform>();
                 tRect.anchorMin = new Vector2(0.5f, 0.5f);
@@ -479,7 +479,7 @@ namespace AirSketch.Editor
                 tRect.pivot = new Vector2(0.5f, 0.5f);
                 float rad = (angleDeg + 90f) * Mathf.Deg2Rad;
                 tRect.anchoredPosition = arcPos + new Vector2(Mathf.Cos(rad), Mathf.Sin(rad)) * 96f;
-                tRect.sizeDelta = new Vector2(4f, 14f);
+                tRect.sizeDelta = major ? new Vector2(4f, 16f) : new Vector2(2.5f, 10f);
                 tRect.localRotation = Quaternion.Euler(0f, 0f, angleDeg);
                 var tImg = tickGo.AddComponent<Image>();
                 tImg.color = theme.Ink;
@@ -525,14 +525,13 @@ namespace AirSketch.Editor
             return gauge;
         }
 
-        private static void AddArcBand(
+        private static void AddArcBand180(
             Transform parent,
             string name,
             Sprite sprite,
             Color color,
             Vector2 pos,
             Vector2 size,
-            float zRotDeg,
             float fillAmount)
         {
             var go = new GameObject(name, typeof(RectTransform));
@@ -542,14 +541,13 @@ namespace AirSketch.Editor
             rect.anchorMax = new Vector2(0.5f, 0.5f);
             rect.anchoredPosition = pos;
             rect.sizeDelta = size;
-            rect.localRotation = Quaternion.Euler(0f, 0f, zRotDeg);
 
             var img = go.AddComponent<Image>();
             img.sprite = sprite;
             img.color = color;
             img.type = Image.Type.Filled;
-            img.fillMethod = Image.FillMethod.Radial360;
-            img.fillOrigin = (int)Image.Origin360.Left;
+            img.fillMethod = Image.FillMethod.Radial180;
+            img.fillOrigin = (int)Image.Origin180.Bottom;
             img.fillClockwise = true;
             img.fillAmount = fillAmount;
             img.raycastTarget = false;

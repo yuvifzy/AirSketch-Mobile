@@ -34,6 +34,9 @@ namespace AirSketch.Editor
             WriteBadgeDigit($"{OutputDir}/Badge2.png", 2);
             WriteBadgeDigit($"{OutputDir}/Badge3.png", 3);
             WriteSoftCircle($"{OutputDir}/SoftCircle.png");
+            WriteBoltIcon($"{OutputDir}/BoltIcon.png");
+            WriteStatusOkIcon($"{OutputDir}/StatusOkIcon.png");
+            WriteStatusWarnIcon($"{OutputDir}/StatusWarnIcon.png");
 
             AssetDatabase.Refresh();
 
@@ -53,6 +56,9 @@ namespace AirSketch.Editor
             ConfigureTexture($"{OutputDir}/Badge2.png", TextureWrapMode.Clamp, FilterMode.Bilinear, false);
             ConfigureTexture($"{OutputDir}/Badge3.png", TextureWrapMode.Clamp, FilterMode.Bilinear, false);
             ConfigureTexture($"{OutputDir}/SoftCircle.png", TextureWrapMode.Clamp, FilterMode.Bilinear, true);
+            ConfigureTexture($"{OutputDir}/BoltIcon.png", TextureWrapMode.Clamp, FilterMode.Bilinear, true);
+            ConfigureTexture($"{OutputDir}/StatusOkIcon.png", TextureWrapMode.Clamp, FilterMode.Bilinear, true);
+            ConfigureTexture($"{OutputDir}/StatusWarnIcon.png", TextureWrapMode.Clamp, FilterMode.Bilinear, true);
 
             AssetDatabase.SaveAssets();
             Debug.Log($"Generated procedural visual assets in {OutputDir}/");
@@ -145,6 +151,86 @@ namespace AirSketch.Editor
                 }
             }
 
+            SavePng(tex, px, path);
+        }
+
+        private static void WriteBoltIcon(string path)
+        {
+            const int size = 64;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            var px = new Color[size * size];
+
+            Vector2[] pts =
+            {
+                new Vector2(0.18f, 0.78f),
+                new Vector2(-0.28f, 0.04f),
+                new Vector2(0.06f, 0.04f),
+                new Vector2(-0.18f, -0.78f),
+                new Vector2(0.32f, -0.02f),
+                new Vector2(-0.04f, -0.02f)
+            };
+
+            float invHalf = 2f / size;
+            float aa = 2.5f * invHalf;
+            for (int y = 0; y < size; y++)
+            {
+                float ny = (y + 0.5f) * invHalf - 1f;
+                for (int x = 0; x < size; x++)
+                {
+                    float nx = (x + 0.5f) * invHalf - 1f;
+                    var p = new Vector2(nx, ny);
+                    float d = Mathf.Min(
+                        DistToSegment(p, pts[0], pts[1]),
+                        Mathf.Min(DistToSegment(p, pts[1], pts[2]),
+                        Mathf.Min(DistToSegment(p, pts[2], pts[3]),
+                        Mathf.Min(DistToSegment(p, pts[3], pts[4]), DistToSegment(p, pts[4], pts[5])))));
+                    float a = 1f - Mathf.SmoothStep(0.11f - aa, 0.11f + aa, d);
+                    px[y * size + x] = new Color(1f, 1f, 1f, a);
+                }
+            }
+
+            SavePng(tex, px, path);
+        }
+
+        private static void WriteStatusOkIcon(string path)
+        {
+            const int size = 64;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            var px = new Color[size * size];
+            Vector2[] pts =
+            {
+                new Vector2(-0.48f, -0.04f),
+                new Vector2(-0.14f, -0.40f),
+                new Vector2(0.52f, 0.40f)
+            };
+            RenderPolylineSdf(px, size, pts, 0.15f);
+            SavePng(tex, px, path);
+        }
+
+        private static void WriteStatusWarnIcon(string path)
+        {
+            const int size = 64;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            var px = new Color[size * size];
+            float invHalf = 2f / size;
+            float aa = 2.5f * invHalf;
+
+            Vector2 barA = new Vector2(0f, 0.55f);
+            Vector2 barB = new Vector2(0f, -0.08f);
+            Vector2 dot = new Vector2(0f, -0.48f);
+
+            for (int y = 0; y < size; y++)
+            {
+                float ny = (y + 0.5f) * invHalf - 1f;
+                for (int x = 0; x < size; x++)
+                {
+                    float nx = (x + 0.5f) * invHalf - 1f;
+                    var p = new Vector2(nx, ny);
+                    float d = Mathf.Min(DistToSegment(p, barA, barB) - 0.14f, Vector2.Distance(p, dot) - 0.15f);
+                    float a = 1f - Mathf.SmoothStep(0f, aa, d);
+                    px[y * size + x] = new Color(1f, 1f, 1f, a);
+                }
+            }
             SavePng(tex, px, path);
         }
 
