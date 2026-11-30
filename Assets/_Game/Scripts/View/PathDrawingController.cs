@@ -12,8 +12,9 @@ namespace AirSketch.View
 {
     /// <summary>
     /// Handles finger/mouse path drawing via Input System <see cref="Pointer"/> and
-    /// <see cref="IPointerToMap"/>, per-segment vertex-coloured ribbon meshes,
-    /// RDP simplification (0.5 cell), Undo/Clear, and pooled <see cref="LiveFeedback"/> warning markers.
+    /// <see cref="IPointerToMap"/>, smooth rounded-cap + glow ribbons, direction chevrons,
+    /// dashed ghost preview, hollow-circle waypoint nodes, RDP simplification (0.5 cell),
+    /// Undo/Clear, and pooled <see cref="LiveFeedback"/> warning markers.
     /// Zero per-frame allocations.
     /// </summary>
     public sealed class PathDrawingController : MonoBehaviour
@@ -22,11 +23,17 @@ namespace AirSketch.View
         private const int MarkerPoolSize = 24;
         private const float RibbonY = 0.12f;
         private const float RibbonHalfWidth = 0.18f;
+        private const float ChevronSpacing = 2.2f;
+        private const float ChevronSize = 0.34f;
+        private const float WaypointRadius = 0.20f;
 
-        private static readonly Color32 EfficientColor = new Color32(46, 212, 122, 255);  // #2ED47A
-        private static readonly Color32 CostlyColor    = new Color32(255, 176, 32, 255);  // #FFB020
-        private static readonly Color32 FailingColor   = new Color32(255, 77, 77, 255);   // #FF4D4D
-        private static readonly Color32 ZoneEdgeColor  = new Color32(255, 120, 40, 255);  // orange-red
+        private static readonly Color32 EfficientColor = PathMeshBuilder.EfficientColor; // #2ED47A
+        private static readonly Color32 CostlyColor    = PathMeshBuilder.CostlyColor;    // #FFB020
+        private static readonly Color32 FailingColor   = PathMeshBuilder.FailingColor;   // #FF4D4D
+        private static readonly Color32 ZoneEdgeColor  = new Color32(255, 120, 40, 255);
+        private static readonly Color32 ChevronColor   = new Color32(0x11, 0x11, 0x11, 215);
+        private static readonly Color32 WaypointColor  = new Color32(0x11, 0x11, 0x11, 230);
+        private static readonly Color32 GhostColor     = new Color32(0x11, 0x11, 0x11, 165);
 
         private CityData _city;
         private HazardGrid _grid;
@@ -38,15 +45,31 @@ namespace AirSketch.View
 
         private List<Vec2>[] _paths;
         private List<Vec2>[] _previousPaths;
+        private List<LivePathBand>[] _droneBands;
+        private List<Color32>[] _segmentColors;
         private bool[] _pathValid;
         private float[] _batteryRemaining;
 
         private Mesh[] _ribbonMeshes;
         private GameObject[] _ribbonObjects;
         private Material _ribbonMat;
-        private readonly List<Vector3> _verts = new List<Vector3>(1024);
-        private readonly List<Color32> _colors = new List<Color32>(1024);
-        private readonly List<int> _indices = new List<int>(2048);
+
+        private Mesh[] _chevronMeshes;
+        private GameObject[] _chevronObjects;
+        private Material _chevronMat;
+
+        private Mesh[] _waypointMeshes;
+        private GameObject[] _waypointObjects;
+        private Material _waypointMat;
+
+        private Mesh _ghostMesh;
+        private GameObject _ghostObject;
+        private Material _ghostMat;
+
+        private readonly List<Vector3> _verts = new List<Vector3>(2048);
+        private readonly List<Vector2> _uvs = new List<Vector2>(1024);
+        private readonly List<Color32> _colors = new List<Color32>(2048);
+        private readonly List<int> _indices = new List<int>(4096);
 
         private LiveFeedback _feedback;
         private GameObject[] _markerPool;
@@ -85,32 +108,41 @@ namespace AirSketch.View
             int n = DroneCount;
             _paths = new List<Vec2>[n];
             _previousPaths = new List<Vec2>[n];
+            _droneBands = new List<LivePathBand>[n];
+            _segmentColors = new List<Color32>[n];
             _pathValid = new bool[n];
             _batteryRemaining = new float[n];
 
-            CleanupRibbons();
+            CleanupVisuals();
             _ribbonMeshes = new Mesh[n];
             _ribbonObjects = new GameObject[n];
+            _chevronMeshes = new Mesh[n];
+            _chevronObjects = new GameObject[n];
+            _waypointMeshes = new Mesh[n];
+            _waypointObjects = new GameObject[n];
+
             _ribbonMat = CityMeshBuilder.CreateVertexColorMaterial();
+            _chevronMat = CityMeshBuilder.CreateSpriteMaterial(
+                Resources.Load<Texture2D>("Visuals/Chevron"), Color.white);
+            _waypointMat = CityMeshBuilder.CreateSpriteMaterial(
+                Resources.Load<Texture2D>("Visuals/WaypointRing"), Color.white);
+            _ghostMat = CityMeshBuilder.CreateSpriteMaterial(
+                Resources.Load<Texture2D>("Visuals/DashedLine"), Color.white);
 
             for (int i = 0; i < n; i++)
             {
                 _paths[i] = new List<Vec2>(128);
                 _previousPaths[i] = new List<Vec2>(128);
+                _droneBands[i] = new List<LivePathBand>(128);
+                _segmentColors[i] = new List<Color32>(128);
                 _batteryRemaining[i] = 1f;
 
-                var go = new GameObject($"DronePathRibbon_{i}");
-                go.transform.SetParent(transform, false);
-                var mf = go.AddComponent<MeshFilter>();
-                var mr = go.AddComponent<MeshRenderer>();
-                var mesh = new Mesh { name = $"PathRibbon_{i}", indexFormat = IndexFormat.UInt32 };
-                mesh.MarkDynamic();
-                mf.sharedMesh = mesh;
-                mr.sharedMaterial = _ribbonMat;
-
-                _ribbonObjects[i] = go;
-                _ribbonMeshes[i] = mesh;
+                CreateDynamicChild($"DronePathRibbon_{i}", $"PathRibbon_{i}", _ribbonMat, out _ribbonObjects[i], out _ribbonMeshes[i]);
+                CreateDynamicChild($"DroneChevrons_{i}", $"PathChevrons_{i}", _chevronMat, out _chevronObjects[i], out _chevronMeshes[i]);
+                CreateDynamicChild($"DroneWaypoints_{i}", $"PathWaypoints_{i}", _waypointMat, out _waypointObjects[i], out _waypointMeshes[i]);
             }
+
+            CreateDynamicChild("GhostPreview", "GhostPreviewMesh", _ghostMat, out _ghostObject, out _ghostMesh);
 
             EnsureMarkerPool();
             HideAllMarkers();
@@ -118,6 +150,18 @@ namespace AirSketch.View
             _isDrawing = false;
             _inputEnabled = true;
             OnPathsChanged?.Invoke();
+        }
+
+        private void CreateDynamicChild(string goName, string meshName, Material mat, out GameObject go, out Mesh mesh)
+        {
+            go = new GameObject(goName);
+            go.transform.SetParent(transform, false);
+            var mf = go.AddComponent<MeshFilter>();
+            var mr = go.AddComponent<MeshRenderer>();
+            mesh = new Mesh { name = meshName, indexFormat = IndexFormat.UInt32 };
+            mesh.MarkDynamic();
+            mf.sharedMesh = mesh;
+            mr.sharedMaterial = mat;
         }
 
         public float GetBatteryRemaining(int droneIndex)
@@ -130,7 +174,11 @@ namespace AirSketch.View
         public void SetInputEnabled(bool enabled)
         {
             _inputEnabled = enabled;
-            if (!enabled) _isDrawing = false;
+            if (!enabled)
+            {
+                _isDrawing = false;
+                if (_ghostMesh != null) _ghostMesh.Clear();
+            }
         }
 
         public void SelectDrone(int index)
@@ -138,6 +186,7 @@ namespace AirSketch.View
             if (index < 0 || index >= DroneCount) return;
             SelectedDroneIndex = index;
             _isDrawing = false;
+            if (_ghostMesh != null) _ghostMesh.Clear();
             EvaluateSelectedFeedback();
             OnPathsChanged?.Invoke();
         }
@@ -162,10 +211,13 @@ namespace AirSketch.View
             _previousPaths[idx].Clear();
             _previousPaths[idx].AddRange(_paths[idx]);
             _paths[idx].Clear();
+            _droneBands[idx].Clear();
+            _segmentColors[idx].Clear();
             _pathValid[idx] = false;
             _batteryRemaining[idx] = 1f;
             _feedback.Clear();
             RebuildRibbon(idx);
+            if (_ghostMesh != null) _ghostMesh.Clear();
             HideAllMarkers();
             OnPathsChanged?.Invoke();
         }
@@ -181,6 +233,7 @@ namespace AirSketch.View
         }
 
         public IReadOnlyList<Vec2>[] GetPaths() => _paths;
+        public IReadOnlyList<Color32>[] GetSegmentColors() => _segmentColors;
 
         private void Update()
         {
@@ -205,6 +258,8 @@ namespace AirSketch.View
 
                         _paths[SelectedDroneIndex].Clear();
                         _paths[SelectedDroneIndex].Add(pt);
+                        _droneBands[SelectedDroneIndex].Clear();
+                        _segmentColors[SelectedDroneIndex].Clear();
                         _pathValid[SelectedDroneIndex] = false;
                         _batteryRemaining[SelectedDroneIndex] = 1f;
                         _isDrawing = true;
@@ -226,12 +281,22 @@ namespace AirSketch.View
                         RebuildRibbon(SelectedDroneIndex);
                         OnPathsChanged?.Invoke();
                     }
+
+                    if (_ghostMesh != null && stroke.Count >= 1)
+                    {
+                        PathMeshBuilder.BuildDashedSegment(
+                            _ghostMesh, stroke[stroke.Count - 1], pt,
+                            RibbonHalfWidth * 0.55f, RibbonY + 0.005f, GhostColor, 1.3f,
+                            _verts, _uvs, _colors, _indices);
+                    }
                 }
             }
 
             if (_isDrawing && pointer.press.wasReleasedThisFrame)
             {
                 _isDrawing = false;
+                if (_ghostMesh != null) _ghostMesh.Clear();
+
                 List<Vec2> stroke = _paths[SelectedDroneIndex];
                 if (stroke.Count > 2)
                 {
@@ -279,6 +344,12 @@ namespace AirSketch.View
 
             _batteryRemaining[idx] = _feedback.BatteryRemainingFraction;
 
+            List<LivePathBand> cachedBands = _droneBands[idx];
+            cachedBands.Clear();
+            IReadOnlyList<LivePathBand> bands = _feedback.SegmentBands;
+            for (int i = 0; i < bands.Count; i++)
+                cachedBands.Add(bands[i]);
+
             IReadOnlyList<WarningPoint> warnings = _feedback.Warnings;
             int count = warnings.Count < MarkerPoolSize ? warnings.Count : MarkerPoolSize;
             for (int i = 0; i < count; i++)
@@ -301,55 +372,31 @@ namespace AirSketch.View
 
         private void RebuildRibbon(int idx)
         {
-            Mesh mesh = _ribbonMeshes[idx];
             List<Vec2> stroke = _paths[idx];
-            mesh.Clear();
+            List<LivePathBand> bands = _droneBands[idx];
 
-            if (stroke.Count < 2)
-                return;
-
-            _verts.Clear();
-            _colors.Clear();
-            _indices.Clear();
-
-            IReadOnlyList<LivePathBand> bands = _feedback != null ? _feedback.SegmentBands : null;
-            int segCount = stroke.Count - 1;
-
-            for (int i = 0; i < segCount; i++)
+            _segmentColors[idx].Clear();
+            if (stroke.Count >= 2)
             {
-                Vec2 a = stroke[i];
-                Vec2 b = stroke[i + 1];
-                Vec2 d = b - a;
-                float len = d.Length;
-                if (len < 1e-6f) continue;
-
-                Vec2 perp = new Vec2(-d.Y / len, d.X / len) * RibbonHalfWidth;
-                LivePathBand band = (bands != null && i < bands.Count) ? bands[i] : LivePathBand.Efficient;
-                Color32 col = band switch
+                int segCount = stroke.Count - 1;
+                for (int i = 0; i < segCount; i++)
                 {
-                    LivePathBand.Failing => FailingColor,
-                    LivePathBand.Costly => CostlyColor,
-                    _ => EfficientColor
-                };
-
-                int v = _verts.Count;
-                _verts.Add(new Vector3(a.X - perp.X, RibbonY, a.Y - perp.Y));
-                _verts.Add(new Vector3(a.X + perp.X, RibbonY, a.Y + perp.Y));
-                _verts.Add(new Vector3(b.X + perp.X, RibbonY, b.Y + perp.Y));
-                _verts.Add(new Vector3(b.X - perp.X, RibbonY, b.Y - perp.Y));
-
-                _colors.Add(col);
-                _colors.Add(col);
-                _colors.Add(col);
-                _colors.Add(col);
-
-                _indices.Add(v); _indices.Add(v + 1); _indices.Add(v + 2);
-                _indices.Add(v); _indices.Add(v + 2); _indices.Add(v + 3);
+                    LivePathBand b = i < bands.Count ? bands[i] : LivePathBand.Efficient;
+                    _segmentColors[idx].Add(PathMeshBuilder.BandToColor(b));
+                }
             }
 
-            mesh.SetVertices(_verts);
-            mesh.SetColors(_colors);
-            mesh.SetTriangles(_indices, 0);
+            PathMeshBuilder.BuildRibbonAndGlow(
+                _ribbonMeshes[idx], stroke, bands, null,
+                RibbonHalfWidth, RibbonY, _verts, _colors, _indices);
+
+            PathMeshBuilder.BuildChevrons(
+                _chevronMeshes[idx], stroke, ChevronSpacing, ChevronSize,
+                RibbonY + 0.012f, ChevronColor, _verts, _uvs, _colors, _indices);
+
+            PathMeshBuilder.BuildWaypoints(
+                _waypointMeshes[idx], stroke, WaypointRadius,
+                RibbonY + 0.015f, WaypointColor, _verts, _uvs, _colors, _indices);
         }
 
         private void EnsureMarkerPool()
@@ -359,7 +406,7 @@ namespace AirSketch.View
             _collisionMat = CreateUnlitColorMaterial(FailingColor);
             _zoneEdgeMat = CreateUnlitColorMaterial(ZoneEdgeColor);
             _nearMissMat = CreateUnlitColorMaterial(CostlyColor);
-            _lowBatteryMat = CreateUnlitColorMaterial(new Color32(59, 108, 255, 255));
+            _lowBatteryMat = CreateUnlitColorMaterial(CityMeshBuilder.BlueColor);
             _markerPool = new GameObject[MarkerPoolSize];
             _markerRenderers = new MeshRenderer[MarkerPoolSize];
 
@@ -383,23 +430,29 @@ namespace AirSketch.View
                 _markerPool[i].SetActive(false);
         }
 
-        private void CleanupRibbons()
+        private void CleanupVisuals()
         {
-            if (_ribbonMeshes != null)
-            {
-                for (int i = 0; i < _ribbonMeshes.Length; i++)
-                {
-                    if (_ribbonMeshes[i] != null) Destroy(_ribbonMeshes[i]);
-                }
-            }
-            if (_ribbonObjects != null)
-            {
-                for (int i = 0; i < _ribbonObjects.Length; i++)
-                {
-                    if (_ribbonObjects[i] != null) Destroy(_ribbonObjects[i]);
-                }
-            }
+            DestroyArray(_ribbonMeshes);
+            DestroyArray(_ribbonObjects);
+            DestroyArray(_chevronMeshes);
+            DestroyArray(_chevronObjects);
+            DestroyArray(_waypointMeshes);
+            DestroyArray(_waypointObjects);
+            if (_ghostMesh != null) Destroy(_ghostMesh);
+            if (_ghostObject != null) Destroy(_ghostObject);
             if (_ribbonMat != null) Destroy(_ribbonMat);
+            if (_chevronMat != null) Destroy(_chevronMat);
+            if (_waypointMat != null) Destroy(_waypointMat);
+            if (_ghostMat != null) Destroy(_ghostMat);
+        }
+
+        private static void DestroyArray(UnityEngine.Object[] arr)
+        {
+            if (arr == null) return;
+            for (int i = 0; i < arr.Length; i++)
+            {
+                if (arr[i] != null) Destroy(arr[i]);
+            }
         }
 
         private static Material CreateUnlitColorMaterial(Color color)
@@ -415,7 +468,7 @@ namespace AirSketch.View
 
         private void OnDestroy()
         {
-            CleanupRibbons();
+            CleanupVisuals();
             if (_collisionMat != null) Destroy(_collisionMat);
             if (_zoneEdgeMat != null) Destroy(_zoneEdgeMat);
             if (_nearMissMat != null) Destroy(_nearMissMat);

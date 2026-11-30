@@ -65,21 +65,12 @@ namespace AirSketch.UI
             {
                 _wired = true;
                 if (_launchButton != null) _launchButton.OnClicked += HandleLaunchClicked;
-                if (_hud != null) _hud.OnBackClicked += HandleBackToBriefing;
                 if (_playback != null)
                 {
                     _playback.OnSimEvent += HandleSimEvent;
                     _playback.OnCompleted += HandlePlaybackCompleted;
                 }
             }
-        }
-
-        private void HandleBackToBriefing()
-        {
-            GameFlow flow = _screenManager.GameFlow;
-            if (flow.State != GameState.Planning) return;
-            flow.ReturnToBriefing();
-            _screenManager.Show(ScreenId.Briefing);
         }
 
         private void HandleGameStateChanged(GameState prev, GameState next)
@@ -104,7 +95,7 @@ namespace AirSketch.UI
             if (_worldRoot != null)
                 _worldRoot.SetActive(true);
 
-            _cityView.Build(city);
+            _cityView.Build(city, flow.CurrentWeather.WindStrength);
             _cameraFitter.Fit(city.MapSize);
             _pointer.Initialize(Camera.main, _cityView.transform);
 
@@ -158,7 +149,8 @@ namespace AirSketch.UI
                 flow.LaunchDelays,
                 _physics,
                 flow.CurrentWeather,
-                _scoreConfig);
+                _scoreConfig,
+                _drawer.GetSegmentColors());
         }
 
         private void HandleSimEvent(SimEvent ev)
@@ -193,8 +185,6 @@ namespace AirSketch.UI
                 _screenManager.GameFlow.OnStateChanged -= HandleGameStateChanged;
             if (_launchButton != null)
                 _launchButton.OnClicked -= HandleLaunchClicked;
-            if (_hud != null)
-                _hud.OnBackClicked -= HandleBackToBriefing;
             if (_playback != null)
             {
                 _playback.OnSimEvent -= HandleSimEvent;
