@@ -170,7 +170,7 @@ namespace AirSketch.UI.Screens
             ReferenceMetrics refs,
             ThemeConfig theme)
         {
-            const int size = 256;
+            const int size = 160;
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
             {
                 filterMode = FilterMode.Point,
@@ -192,16 +192,13 @@ namespace AirSketch.UI.Screens
                 for (int i = 0; i < city.Buildings.Count; i++)
                 {
                     RectF b = city.Buildings[i];
-                    int x0 = Mathf.Clamp(Mathf.FloorToInt(b.Min.X * sx), 0, size - 1);
-                    int y0 = Mathf.Clamp(Mathf.FloorToInt(b.Min.Y * sy), 0, size - 1);
-                    int x1 = Mathf.Clamp(Mathf.CeilToInt(b.Max.X * sx), 0, size - 1);
-                    int y1 = Mathf.Clamp(Mathf.CeilToInt(b.Max.Y * sy), 0, size - 1);
+                    int x0 = Mathf.Clamp(Mathf.RoundToInt(b.Min.X * sx), 0, size - 1);
+                    int y0 = Mathf.Clamp(Mathf.RoundToInt(b.Min.Y * sy), 0, size - 1);
+                    int x1 = Mathf.Clamp(Mathf.RoundToInt(b.Max.X * sx), 0, size - 1);
+                    int y1 = Mathf.Clamp(Mathf.RoundToInt(b.Max.Y * sy), 0, size - 1);
                     for (int y = y0; y <= y1; y++)
-                    {
-                        int row = y * size;
                         for (int x = x0; x <= x1; x++)
-                            px[row + x] = bldg;
-                    }
+                            px[y * size + x] = bldg;
                 }
             }
 
@@ -235,17 +232,9 @@ namespace AirSketch.UI.Screens
                 if (steps == 0) continue;
                 for (int s = 0; s <= steps; s++)
                 {
-                    int cx = Mathf.RoundToInt(Mathf.Lerp(x0, x1, (float)s / steps));
-                    int cy = Mathf.RoundToInt(Mathf.Lerp(y0, y1, (float)s / steps));
-                    for (int dy = 0; dy <= 1; dy++)
-                    {
-                        for (int dx = 0; dx <= 1; dx++)
-                        {
-                            int x = Mathf.Clamp(cx + dx, 0, size - 1);
-                            int y = Mathf.Clamp(cy + dy, 0, size - 1);
-                            px[y * size + x] = col;
-                        }
-                    }
+                    int x = Mathf.Clamp(Mathf.RoundToInt(Mathf.Lerp(x0, x1, (float)s / steps)), 0, size - 1);
+                    int y = Mathf.Clamp(Mathf.RoundToInt(Mathf.Lerp(y0, y1, (float)s / steps)), 0, size - 1);
+                    px[y * size + x] = col;
                 }
             }
         }

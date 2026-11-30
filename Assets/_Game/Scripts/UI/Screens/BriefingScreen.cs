@@ -141,7 +141,8 @@ namespace AirSketch.UI.Screens
             const int size = 128;
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
             {
-                filterMode = FilterMode.Point
+                filterMode = FilterMode.Point,
+                wrapMode = TextureWrapMode.Clamp
             };
 
             Color bg = theme != null ? theme.Cream : new Color32(255, 246, 229, 255);
