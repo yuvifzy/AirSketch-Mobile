@@ -106,7 +106,8 @@ namespace AirSketch.UI
                 _worldRoot.SetActive(true);
 
             _cityView.Build(city, flow.CurrentWeather.WindStrength);
-            _cameraFitter.Fit(city.MapSize);
+            _screenManager.Show(ScreenId.Gameplay);
+            _cameraFitter.Fit(city.MapSize, _hud.MapViewport);
             _pointer.Initialize(Camera.main, _cityView.transform);
 
             _drawer.Initialize(
@@ -134,8 +135,6 @@ namespace AirSketch.UI
                 scoreSource,
                 flow.LaunchDelays,
                 $"{def.Id}. {def.Name.ToUpperInvariant()}");
-
-            _screenManager.Show(ScreenId.Gameplay);
         }
 
         private void HandleLaunchClicked()

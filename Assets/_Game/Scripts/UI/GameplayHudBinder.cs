@@ -24,6 +24,8 @@ namespace AirSketch.UI
         {
             if (_bootstrap == null || _hud == null) return;
 
+            _bootstrap.SetMapViewport(_hud.MapViewport);
+
             _hud.Bind(
                 _bootstrap.City,
                 _bootstrap.LevelDef.Weather,

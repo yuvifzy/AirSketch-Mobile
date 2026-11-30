@@ -19,6 +19,7 @@ namespace AirSketch.UI
     public sealed class GameplayHudView : MonoBehaviour
     {
         [SerializeField] private ThemeConfig _theme;
+        [SerializeField] private RectTransform _mapViewport;
         [SerializeField] private BrutalButton _backButton;
         [SerializeField] private TMP_Text _levelNameLabel;
         [SerializeField] private EfficiencyGauge _gauge;
@@ -51,8 +52,11 @@ namespace AirSketch.UI
         private float[] _launchDelays;
         private bool _wired;
 
+        public RectTransform MapViewport => _mapViewport;
+
         public void Configure(
             ThemeConfig theme,
+            RectTransform mapViewport,
             EfficiencyGauge gauge,
             Sticker weatherSticker,
             RectTransform windArrow,
@@ -80,6 +84,7 @@ namespace AirSketch.UI
             BrutalButton viewResultsButton = null)
         {
             _theme = theme;
+            _mapViewport = mapViewport;
             _gauge = gauge;
             _weatherSticker = weatherSticker;
             _windArrow = windArrow;

@@ -440,7 +440,21 @@ namespace AirSketch.Editor
 
             hud = root.AddComponent<GameplayHudView>();
 
-            // 1. Slim Top Bar (top-stretch, responsive across 16:9, 9:19.5, 9:21)
+            const float mapMargin = 16f;
+            const float gaugeCardTopOffset = 96f;
+            const float gaugeCardHeight = 206f;
+            const float dockBottomOffset = 18f;
+            const float dockHeight = 214f;
+
+            var mapViewportGo = new GameObject("MapViewport", typeof(RectTransform));
+            mapViewportGo.transform.SetParent(root.transform, false);
+            var mapViewport = mapViewportGo.GetComponent<RectTransform>();
+            mapViewport.anchorMin = Vector2.zero;
+            mapViewport.anchorMax = Vector2.one;
+            mapViewport.offsetMin = new Vector2(mapMargin, dockBottomOffset + dockHeight + mapMargin);
+            mapViewport.offsetMax = new Vector2(-mapMargin, -gaugeCardTopOffset - gaugeCardHeight - mapMargin);
+
+            // 1. Slim Top Bar (top-stretch, responsive across 9:16, 9:19.5, 9:21)
             var topBar = new GameObject("TopBar", typeof(RectTransform));
             topBar.transform.SetParent(root.transform, false);
             var topRect = topBar.GetComponent<RectTransform>();
@@ -491,8 +505,8 @@ namespace AirSketch.Editor
             cardRect.anchorMin = new Vector2(0f, 1f);
             cardRect.anchorMax = new Vector2(1f, 1f);
             cardRect.pivot = new Vector2(0.5f, 1f);
-            cardRect.anchoredPosition = new Vector2(0f, -96f);
-            cardRect.sizeDelta = new Vector2(-36f, 206f);
+            cardRect.anchoredPosition = new Vector2(0f, -gaugeCardTopOffset);
+            cardRect.sizeDelta = new Vector2(-36f, gaugeCardHeight);
             gaugeCard.ApplyTheme(theme, theme.Cream);
 
             EfficiencyGauge gauge = CreateUIAssets.BuildEfficiencyGauge(gaugeCard.transform, theme, new Vector2(-280f, 6f));
@@ -606,8 +620,8 @@ namespace AirSketch.Editor
             dockRect.anchorMin = new Vector2(0f, 0f);
             dockRect.anchorMax = new Vector2(1f, 0f);
             dockRect.pivot = new Vector2(0.5f, 0f);
-            dockRect.anchoredPosition = new Vector2(0f, 18f);
-            dockRect.sizeDelta = new Vector2(-36f, 214f);
+            dockRect.anchoredPosition = new Vector2(0f, dockBottomOffset);
+            dockRect.sizeDelta = new Vector2(-36f, dockHeight);
             dockPanel.ApplyTheme(theme, theme.Cream);
 
             // Multi-drone chips + Delay slider (top row inside dock)
@@ -699,7 +713,7 @@ namespace AirSketch.Editor
             vrRect.anchoredPosition = new Vector2(0f, 24f);
             viewResultsBtn.gameObject.SetActive(false);
 
-            hud.Configure(theme, gauge, weatherSticker, windRect,
+            hud.Configure(theme, mapViewport, gauge, weatherSticker, windRect,
                 null, batteryRoots, chips, delayPanel, delaySlider, delayLabel,
                 undoBtn, clearBtn, launchBtn, s1x, s2x, skipBtn,
                 backBtn, levelName, statusSticker, statusIcon, okSprite, warnSprite,

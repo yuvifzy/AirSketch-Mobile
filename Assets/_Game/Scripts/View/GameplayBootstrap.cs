@@ -19,6 +19,7 @@ namespace AirSketch.View
         [SerializeField] private Map2DPointer _pointer;
         [SerializeField] private PathDrawingController _drawer;
         [SerializeField] private SimulationPlayback _playback;
+        private RectTransform _mapViewport;
 
         public LevelDef LevelDef { get; private set; }
         public CityData City { get; private set; }
@@ -31,6 +32,12 @@ namespace AirSketch.View
 
         public PathDrawingController Drawer => _drawer;
         public SimulationPlayback Playback => _playback;
+
+        public void SetMapViewport(RectTransform mapViewport)
+        {
+            _mapViewport = mapViewport;
+            FitCamera();
+        }
 
         private void Awake()
         {
@@ -59,8 +66,7 @@ namespace AirSketch.View
             if (_cityView != null)
                 _cityView.Build(City);
 
-            if (_cameraFitter != null)
-                _cameraFitter.Fit(City.MapSize);
+            FitCamera();
 
             if (_pointer != null && _cityView != null)
                 _pointer.Initialize(Camera.main, _cityView.transform);
@@ -97,6 +103,12 @@ namespace AirSketch.View
 
             Debug.Log($"[ScoreResult] Efficiency={score.Efficiency:F1} Stars={score.Stars} " +
                       $"Cost={score.CostLevel:F4} BeatAlgo={score.BeatAlgorithm} Failed={score.AnyFailure}");
+        }
+
+        private void FitCamera()
+        {
+            if (_cameraFitter != null && City != null)
+                _cameraFitter.Fit(City.MapSize, _mapViewport);
         }
     }
 }
