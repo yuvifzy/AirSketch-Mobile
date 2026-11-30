@@ -235,8 +235,47 @@ namespace AirSketch.Editor
             BuildLayeredBox(root, out RectTransform shadowRect, out Image shadowImg,
                 out Image borderImg, out RectTransform faceRect, out Image faceImg, false);
 
+            var innerFrameGo = CreateChildRect("InnerBorder", faceRect);
+            var innerFrameRect = innerFrameGo.GetComponent<RectTransform>();
+            Stretch(innerFrameRect);
+            innerFrameRect.offsetMin = new Vector2(8f, 8f);
+            innerFrameRect.offsetMax = new Vector2(-8f, -8f);
+            var innerOutline = innerFrameGo.AddComponent<Image>();
+            innerOutline.color = new Color(theme.Ink.r, theme.Ink.g, theme.Ink.b, 0.16f);
+            innerOutline.type = Image.Type.Simple;
+            innerOutline.raycastTarget = false;
+            var innerMask = innerFrameGo.AddComponent<Outline>();
+            innerMask.effectColor = new Color(theme.Ink.r, theme.Ink.g, theme.Ink.b, 0.18f);
+            innerMask.effectDistance = new Vector2(1.5f, -1.5f);
+            innerOutline.color = new Color(0f, 0f, 0f, 0f);
+
+            // 4 small corner notches for a neo-brutalist tech feel
+            var notches = new Image[4];
+            Vector2[] anchors =
+            {
+                new Vector2(0f, 1f), new Vector2(1f, 1f),
+                new Vector2(0f, 0f), new Vector2(1f, 0f)
+            };
+            Vector2[] offsets =
+            {
+                new Vector2(7f, -7f), new Vector2(-7f, -7f),
+                new Vector2(7f, 7f), new Vector2(-7f, 7f)
+            };
+            for (int i = 0; i < 4; i++)
+            {
+                var nGo = CreateChildRect($"Notch_{i}", faceRect);
+                var nRect = nGo.GetComponent<RectTransform>();
+                nRect.anchorMin = anchors[i];
+                nRect.anchorMax = anchors[i];
+                nRect.pivot = anchors[i];
+                nRect.anchoredPosition = offsets[i];
+                nRect.sizeDelta = new Vector2(8f, 8f);
+                notches[i] = nGo.AddComponent<Image>();
+                notches[i].raycastTarget = false;
+            }
+
             var panel = root.AddComponent<BrutalPanel>();
-            panel.Configure(theme, shadowRect, shadowImg, borderImg, faceRect, faceImg);
+            panel.Configure(theme, shadowRect, shadowImg, borderImg, faceRect, faceImg, innerOutline, notches);
             SavePrefab(root, $"{PrefabDir}/BrutalPanel.prefab");
         }
 
@@ -265,10 +304,21 @@ namespace AirSketch.Editor
             var faceImg = faceGo.AddComponent<Image>();
             faceImg.raycastTarget = false;
 
+            var hiGo = CreateChildRect("Highlight", faceGo.transform);
+            var hiRect = hiGo.GetComponent<RectTransform>();
+            hiRect.anchorMin = new Vector2(0f, 1f);
+            hiRect.anchorMax = new Vector2(1f, 1f);
+            hiRect.pivot = new Vector2(0.5f, 1f);
+            hiRect.anchoredPosition = new Vector2(0f, -2f);
+            hiRect.sizeDelta = new Vector2(-8f, 5f);
+            var hiImg = hiGo.AddComponent<Image>();
+            hiImg.color = new Color(1f, 1f, 1f, 0.24f);
+            hiImg.raycastTarget = false;
+
             var label = CreateLabel("Label", faceGo.transform, "BUTTON", 30f, theme.HeadingFont);
             var btn = root.AddComponent<BrutalButton>();
             btn.Configure(theme, bodyRect, shadowGo.GetComponent<RectTransform>(),
-                shadowImg, borderImg, faceRect, faceImg, label);
+                shadowImg, borderImg, faceRect, faceImg, label, hiImg);
 
             SavePrefab(root, $"{PrefabDir}/BrutalButton.prefab");
         }
@@ -398,16 +448,43 @@ namespace AirSketch.Editor
             rootRect.sizeDelta = new Vector2(300f, 180f);
 
             Sprite arcSprite = AssetDatabase.LoadAssetAtPath<Sprite>($"{SpriteDir}/GaugeArc.png");
+            if (arcSprite == null)
+            {
+                EnsureDir(SpriteDir);
+                GenerateSprites();
+                arcSprite = AssetDatabase.LoadAssetAtPath<Sprite>($"{SpriteDir}/GaugeArc.png");
+            }
             Sprite hubSprite = AssetDatabase.LoadAssetAtPath<Sprite>($"{SpriteDir}/GaugeHub.png");
             Sprite needleSprite = AssetDatabase.LoadAssetAtPath<Sprite>($"{SpriteDir}/GaugeNeedle.png");
 
             Vector2 arcSize = new Vector2(240f, 240f);
             Vector2 arcPos = new Vector2(0f, -30f);
 
+            AddArcBand(go.transform, "BandInkRim", arcSprite, theme.Ink, arcPos, arcSize + new Vector2(10f, 10f), 0f, 0.50f);
             AddArcBand(go.transform, "BandRed", arcSprite, theme.Red, arcPos, arcSize, 0f, 0.20f);
             AddArcBand(go.transform, "BandAmber", arcSprite, theme.Amber, arcPos, arcSize, -72f, 0.125f);
             AddArcBand(go.transform, "BandGreen", arcSprite, theme.Green, arcPos, arcSize, -117f, 0.10f);
             AddArcBand(go.transform, "BandBlue", arcSprite, theme.Blue, arcPos, arcSize, -153f, 0.075f);
+
+            // Radial tick marks at 0%, 40%, 65%, 85%, 100%
+            float[] tickPcts = { 0f, 40f, 65f, 85f, 100f };
+            for (int i = 0; i < tickPcts.Length; i++)
+            {
+                float angleDeg = Mathf.Lerp(90f, -90f, tickPcts[i] * 0.01f);
+                var tickGo = new GameObject($"Tick_{i}", typeof(RectTransform));
+                tickGo.transform.SetParent(go.transform, false);
+                var tRect = tickGo.GetComponent<RectTransform>();
+                tRect.anchorMin = new Vector2(0.5f, 0.5f);
+                tRect.anchorMax = new Vector2(0.5f, 0.5f);
+                tRect.pivot = new Vector2(0.5f, 0.5f);
+                float rad = (angleDeg + 90f) * Mathf.Deg2Rad;
+                tRect.anchoredPosition = arcPos + new Vector2(Mathf.Cos(rad), Mathf.Sin(rad)) * 96f;
+                tRect.sizeDelta = new Vector2(4f, 14f);
+                tRect.localRotation = Quaternion.Euler(0f, 0f, angleDeg);
+                var tImg = tickGo.AddComponent<Image>();
+                tImg.color = theme.Ink;
+                tImg.raycastTarget = false;
+            }
 
             var needleGo = new GameObject("Needle", typeof(RectTransform));
             needleGo.transform.SetParent(go.transform, false);
@@ -441,7 +518,7 @@ namespace AirSketch.Editor
             valRect.anchoredPosition = new Vector2(0f, -74f);
             valRect.sizeDelta = new Vector2(220f, 44f);
             valLabel.color = theme.Ink;
-            valLabel.extraPadding = true;
+            valLabel.extraPadding = false;
 
             var gauge = go.AddComponent<EfficiencyGauge>();
             gauge.Configure(needleRect, valLabel);

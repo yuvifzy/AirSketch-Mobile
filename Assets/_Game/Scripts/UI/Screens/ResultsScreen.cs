@@ -38,9 +38,14 @@ namespace AirSketch.UI.Screens
 
         private CityMapSnapshotRenderer _snapshotRenderer;
         private TweenTimer[] _starTweens;
+        private TweenTimer[] _sparkleTweens;
+        private Image[] _sparkleImages;
+        private RectTransform[] _sparkleRects;
         private float[] _starDelays;
         private bool[] _starLit;
         private int _earnedStars;
+        private TweenTimer _effTween;
+        private float _targetEfficiency;
 
         public void Configure(
             ScreenManager manager,
@@ -75,6 +80,9 @@ namespace AirSketch.UI.Screens
         private void Awake()
         {
             _starTweens = new TweenTimer[3];
+            _sparkleTweens = new TweenTimer[3];
+            _sparkleImages = new Image[3];
+            _sparkleRects = new RectTransform[3];
             _starDelays = new float[3];
             _starLit = new bool[3];
 
@@ -109,8 +117,10 @@ namespace AirSketch.UI.Screens
 
             ThemeConfig theme = _manager.Theme;
 
+            _targetEfficiency = Mathf.Clamp(score.Efficiency, 0f, 100f);
+            _effTween.Start(0.45f, TweenTimer.EaseOutCubic);
             if (_efficiencyLabel != null)
-                _efficiencyLabel.SetText("{0:0.0}%", score.Efficiency);
+                _efficiencyLabel.SetText("{0:0.0}%", 0f);
 
             if (_miniMapImage != null && _manager.GameFlow.CurrentCity != null)
             {
@@ -129,10 +139,11 @@ namespace AirSketch.UI.Screens
             }
 
             _earnedStars = score.Stars;
+            EnsureSparkles();
             for (int i = 0; i < 3; i++)
             {
                 _starLit[i] = false;
-                _starDelays[i] = 0.12f * i;
+                _starDelays[i] = 0.14f * i;
                 if (_starRects != null && i < _starRects.Length && _starRects[i] != null)
                     _starRects[i].localScale = i < _earnedStars ? Vector3.zero : Vector3.one * 0.85f;
                 if (_starImages != null && i < _starImages.Length && _starImages[i] != null && theme != null)
@@ -140,6 +151,8 @@ namespace AirSketch.UI.Screens
                     if (_starEmptySprite != null) _starImages[i].sprite = _starEmptySprite;
                     _starImages[i].color = Color.white;
                 }
+                if (_sparkleImages != null && _sparkleImages[i] != null)
+                    _sparkleImages[i].gameObject.SetActive(false);
             }
 
             ScoreBreakdown b = score.Breakdown;
@@ -191,10 +204,44 @@ namespace AirSketch.UI.Screens
             _manager.Show(ScreenId.Briefing);
         }
 
+        private void EnsureSparkles()
+        {
+            if (_starRects == null || _sparkleImages == null) return;
+            Sprite sparkleSprite = Resources.Load<Sprite>("Visuals/Sparkle");
+            ThemeConfig theme = _manager != null ? _manager.Theme : null;
+            Color col = theme != null ? theme.Amber : Color.yellow;
+
+            for (int i = 0; i < 3; i++)
+            {
+                if (_sparkleImages[i] != null || i >= _starRects.Length || _starRects[i] == null) continue;
+                var go = new GameObject($"StarSparkle_{i}", typeof(RectTransform));
+                go.transform.SetParent(_starRects[i].parent, false);
+                var rect = go.GetComponent<RectTransform>();
+                rect.anchorMin = _starRects[i].anchorMin;
+                rect.anchorMax = _starRects[i].anchorMax;
+                rect.anchoredPosition = _starRects[i].anchoredPosition + new Vector2(26f, 26f);
+                rect.sizeDelta = new Vector2(48f, 48f);
+                var img = go.AddComponent<Image>();
+                img.sprite = sparkleSprite;
+                img.color = col;
+                img.raycastTarget = false;
+                go.SetActive(false);
+                _sparkleImages[i] = img;
+                _sparkleRects[i] = rect;
+            }
+        }
+
         private void Update()
         {
-            if (_starTweens == null || _starRects == null) return;
             float dt = Time.unscaledDeltaTime;
+
+            if (_effTween.IsActive && _efficiencyLabel != null)
+            {
+                _effTween.Step(dt, out float et);
+                _efficiencyLabel.SetText("{0:0.0}%", Mathf.Lerp(0f, _targetEfficiency, et));
+            }
+
+            if (_starTweens == null || _starRects == null) return;
             ThemeConfig theme = _manager != null ? _manager.Theme : null;
 
             for (int i = 0; i < 3; i++)
@@ -207,18 +254,37 @@ namespace AirSketch.UI.Screens
                     if (_starDelays[i] <= 0f)
                     {
                         _starLit[i] = true;
-                        _starTweens[i].Start(0.25f, TweenTimer.EaseOutBack);
+                        _starTweens[i].Start(0.28f, TweenTimer.EaseOutBack);
                         if (_starImages != null && i < _starImages.Length && _starImages[i] != null && theme != null)
                         {
                             if (_starFilledSprite != null) _starImages[i].sprite = _starFilledSprite;
                             _starImages[i].color = theme.Amber;
                         }
+                        if (_sparkleImages != null && _sparkleImages[i] != null)
+                        {
+                            _sparkleImages[i].gameObject.SetActive(true);
+                            _sparkleTweens[i].Start(0.35f, TweenTimer.EaseOutCubic);
+                        }
                     }
                 }
-                else if (_starTweens[i].IsActive && i < _starRects.Length && _starRects[i] != null)
+                else
                 {
-                    _starTweens[i].Step(dt, out float t);
-                    _starRects[i].localScale = Vector3.LerpUnclamped(Vector3.zero, Vector3.one, t);
+                    if (_starTweens[i].IsActive && i < _starRects.Length && _starRects[i] != null)
+                    {
+                        _starTweens[i].Step(dt, out float t);
+                        _starRects[i].localScale = Vector3.LerpUnclamped(Vector3.zero, Vector3.one, t);
+                    }
+                    if (_sparkleTweens != null && _sparkleTweens[i].IsActive && _sparkleImages[i] != null)
+                    {
+                        _sparkleTweens[i].Step(dt, out float st);
+                        _sparkleRects[i].localScale = Vector3.Lerp(Vector3.one * 0.4f, Vector3.one * 1.45f, st);
+                        _sparkleRects[i].localRotation = Quaternion.Euler(0f, 0f, st * 45f);
+                        Color sc = theme != null ? theme.Amber : Color.yellow;
+                        sc.a = 1f - st;
+                        _sparkleImages[i].color = sc;
+                        if (!_sparkleTweens[i].IsActive)
+                            _sparkleImages[i].gameObject.SetActive(false);
+                    }
                 }
             }
         }

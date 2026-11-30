@@ -20,8 +20,9 @@ namespace AirSketch.UI
         [SerializeField] private Image _borderImage;
         [SerializeField] private RectTransform _faceRect;
         [SerializeField] private Image _faceImage;
+        [SerializeField] private Image _highlightImage;
         [SerializeField] private TMP_Text _label;
-        [SerializeField] private float _pressDuration = 0.08f;
+        [SerializeField] private float _pressDuration = 0.065f;
 
         private TweenTimer _posTween;
         private Vector2 _startPos;
@@ -41,7 +42,8 @@ namespace AirSketch.UI
             Image borderImage,
             RectTransform faceRect,
             Image faceImage,
-            TMP_Text label)
+            TMP_Text label,
+            Image highlightImage = null)
         {
             _theme = theme;
             _bodyRect = bodyRect;
@@ -50,6 +52,7 @@ namespace AirSketch.UI
             _borderImage = borderImage;
             _faceRect = faceRect;
             _faceImage = faceImage;
+            _highlightImage = highlightImage;
             _label = label;
             ApplyTheme(theme);
         }
@@ -62,6 +65,7 @@ namespace AirSketch.UI
             if (_shadowImage != null) _shadowImage.color = theme.Ink;
             if (_borderImage != null) _borderImage.color = theme.Ink;
             if (_faceImage != null) _faceImage.color = faceColor ?? theme.Blue;
+            if (_highlightImage != null) _highlightImage.color = new Color(1f, 1f, 1f, 0.24f);
             if (_shadowRect != null) _shadowRect.anchoredPosition = theme.ShadowOffset;
 
             if (_faceRect != null)
@@ -102,7 +106,8 @@ namespace AirSketch.UI
             if (!_interactable) return;
             _isPressed = true;
             Vector2 shadow = _theme != null ? _theme.ShadowOffset : new Vector2(6f, -6f);
-            StartTween(shadow, new Vector3(0.98f, 0.98f, 1f));
+            if (_highlightImage != null) _highlightImage.color = new Color(1f, 1f, 1f, 0.08f);
+            StartTween(shadow, new Vector3(0.97f, 0.97f, 1f));
         }
 
         public void OnPointerUp(PointerEventData eventData)
@@ -126,6 +131,7 @@ namespace AirSketch.UI
         private void ReleaseVisual()
         {
             _isPressed = false;
+            if (_highlightImage != null) _highlightImage.color = new Color(1f, 1f, 1f, 0.24f);
             StartTween(Vector2.zero, Vector3.one);
         }
 

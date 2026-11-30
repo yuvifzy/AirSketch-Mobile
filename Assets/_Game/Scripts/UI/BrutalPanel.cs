@@ -14,6 +14,8 @@ namespace AirSketch.UI
         [SerializeField] private Image _borderImage;
         [SerializeField] private RectTransform _faceRect;
         [SerializeField] private Image _faceImage;
+        [SerializeField] private Image _innerBorderImage;
+        [SerializeField] private Image[] _cornerNotches;
 
         public void Configure(
             ThemeConfig theme,
@@ -21,7 +23,9 @@ namespace AirSketch.UI
             Image shadowImage,
             Image borderImage,
             RectTransform faceRect,
-            Image faceImage)
+            Image faceImage,
+            Image innerBorderImage = null,
+            Image[] cornerNotches = null)
         {
             _theme = theme;
             _shadowRect = shadowRect;
@@ -29,6 +33,8 @@ namespace AirSketch.UI
             _borderImage = borderImage;
             _faceRect = faceRect;
             _faceImage = faceImage;
+            _innerBorderImage = innerBorderImage;
+            _cornerNotches = cornerNotches;
             ApplyTheme(theme);
         }
 
@@ -40,6 +46,21 @@ namespace AirSketch.UI
             if (_shadowImage != null) _shadowImage.color = theme.Ink;
             if (_borderImage != null) _borderImage.color = theme.Ink;
             if (_faceImage != null) _faceImage.color = fillColor ?? theme.Cream;
+
+            if (_innerBorderImage != null)
+            {
+                Color ib = theme.Ink;
+                ib.a = 0.16f;
+                _innerBorderImage.color = ib;
+            }
+
+            if (_cornerNotches != null)
+            {
+                Color nc = theme.Ink;
+                nc.a = 0.45f;
+                for (int i = 0; i < _cornerNotches.Length; i++)
+                    if (_cornerNotches[i] != null) _cornerNotches[i].color = nc;
+            }
 
             if (_shadowRect != null)
                 _shadowRect.anchoredPosition = theme.ShadowOffset;
