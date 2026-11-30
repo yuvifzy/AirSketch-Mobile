@@ -1,5 +1,6 @@
+using System.Collections.Generic;
+using AirSketch.App;
 using AirSketch.Sim.City;
-using AirSketch.Sim.Core;
 using AirSketch.Sim.Scoring;
 using AirSketch.View;
 using TMPro;
@@ -9,22 +10,33 @@ using UnityEngine.UI;
 namespace AirSketch.UI
 {
     /// <summary>
-    /// Real Gameplay HUD replacing temporary OnGUI buttons (Blueprint §10.3).
+    /// Responsive Gameplay HUD (Blueprint §10.3):
+    /// slim top bar (Back, level name, weather), gauge card (semicircle gauge,
+    /// status sticker, segmented battery rows), and bottom control dock
+    /// (Undo/Clear + Launch, or 1x/2x/Skip segmented control during simulation).
     /// Zero per-frame allocations, no LINQ.
     /// </summary>
     public sealed class GameplayHudView : MonoBehaviour
     {
         [SerializeField] private ThemeConfig _theme;
+        [SerializeField] private BrutalButton _backButton;
+        [SerializeField] private TMP_Text _levelNameLabel;
         [SerializeField] private EfficiencyGauge _gauge;
         [SerializeField] private Sticker _weatherSticker;
         [SerializeField] private RectTransform _windArrow;
+        [SerializeField] private Sticker _statusSticker;
+        [SerializeField] private Image _statusIcon;
+        [SerializeField] private Sprite _statusOkSprite;
+        [SerializeField] private Sprite _statusWarnSprite;
+        [SerializeField] private SegmentedBatteryRow[] _batteryRows;
         [SerializeField] private Image[] _batteryFills;
         [SerializeField] private GameObject[] _batteryRoots;
         [SerializeField] private BrutalButton[] _droneChips;
         [SerializeField] private GameObject _delayPanel;
         [SerializeField] private Slider _delaySlider;
         [SerializeField] private TMP_Text _delayLabel;
-        [SerializeField] private BrutalButton _backButton;
+        [SerializeField] private GameObject _planningDockGroup;
+        [SerializeField] private GameObject _playbackSegmentedGroup;
         [SerializeField] private BrutalButton _undoButton;
         [SerializeField] private BrutalButton _clearButton;
         [SerializeField] private BrutalButton _launchButton;
@@ -38,8 +50,6 @@ namespace AirSketch.UI
         private float[] _launchDelays;
         private bool _wired;
 
-        public event System.Action OnBackClicked;
-
         public void Configure(
             ThemeConfig theme,
             EfficiencyGauge gauge,
@@ -51,13 +61,21 @@ namespace AirSketch.UI
             GameObject delayPanel,
             Slider delaySlider,
             TMP_Text delayLabel,
-            BrutalButton backButton,
             BrutalButton undoButton,
             BrutalButton clearButton,
             BrutalButton launchButton,
             BrutalButton speed1xButton,
             BrutalButton speed2xButton,
-            BrutalButton skipButton)
+            BrutalButton skipButton,
+            BrutalButton backButton = null,
+            TMP_Text levelNameLabel = null,
+            Sticker statusSticker = null,
+            Image statusIcon = null,
+            Sprite statusOkSprite = null,
+            Sprite statusWarnSprite = null,
+            SegmentedBatteryRow[] batteryRows = null,
+            GameObject planningDockGroup = null,
+            GameObject playbackSegmentedGroup = null)
         {
             _theme = theme;
             _gauge = gauge;
@@ -69,13 +87,21 @@ namespace AirSketch.UI
             _delayPanel = delayPanel;
             _delaySlider = delaySlider;
             _delayLabel = delayLabel;
-            _backButton = backButton;
             _undoButton = undoButton;
             _clearButton = clearButton;
             _launchButton = launchButton;
             _speed1xButton = speed1xButton;
             _speed2xButton = speed2xButton;
             _skipButton = skipButton;
+            _backButton = backButton;
+            _levelNameLabel = levelNameLabel;
+            _statusSticker = statusSticker;
+            _statusIcon = statusIcon;
+            _statusOkSprite = statusOkSprite;
+            _statusWarnSprite = statusWarnSprite;
+            _batteryRows = batteryRows;
+            _planningDockGroup = planningDockGroup;
+            _playbackSegmentedGroup = playbackSegmentedGroup;
         }
 
         public void Bind(
@@ -84,7 +110,8 @@ namespace AirSketch.UI
             PathDrawingController drawer,
             SimulationPlayback playback,
             IScoreSource scoreSource,
-            float[] launchDelays)
+            float[] launchDelays,
+            string levelTitle = null)
         {
             if (_drawer != null) _drawer.OnPathsChanged -= RefreshPlanningState;
             if (_playback != null) _playback.OnCompleted -= OnPlaybackCompleted;
@@ -95,6 +122,9 @@ namespace AirSketch.UI
             _launchDelays = launchDelays;
 
             int droneCount = city.Drones != null ? city.Drones.Count : 0;
+
+            if (_levelNameLabel != null && !string.IsNullOrEmpty(levelTitle))
+                _levelNameLabel.text = levelTitle;
 
             if (_weatherSticker != null)
                 _weatherSticker.SetText(weatherName.ToUpperInvariant());
@@ -141,6 +171,10 @@ namespace AirSketch.UI
             if (_undoButton != null) _undoButton.SetInteractable(!running);
             if (_clearButton != null) _clearButton.SetInteractable(!running);
             if (_launchButton != null) _launchButton.SetInteractable(!running && _drawer != null && _drawer.AreAllPathsValid());
+
+            if (_planningDockGroup != null) _planningDockGroup.SetActive(!running);
+            if (_playbackSegmentedGroup != null) _playbackSegmentedGroup.SetActive(running);
+
             if (_speed1xButton != null) _speed1xButton.gameObject.SetActive(running);
             if (_speed2xButton != null) _speed2xButton.gameObject.SetActive(running);
             if (_skipButton != null) _skipButton.gameObject.SetActive(running);
@@ -151,7 +185,7 @@ namespace AirSketch.UI
             if (_wired) return;
             _wired = true;
 
-            if (_backButton != null) _backButton.OnClicked += () => OnBackClicked?.Invoke();
+            if (_backButton != null) _backButton.OnClicked += OnBackClicked;
             if (_undoButton != null) _undoButton.OnClicked += () => _drawer?.Undo();
             if (_clearButton != null) _clearButton.OnClicked += () => _drawer?.ClearSelected();
             if (_launchButton != null) _launchButton.OnClicked += OnLaunchClicked;
@@ -175,6 +209,16 @@ namespace AirSketch.UI
 
             if (_delaySlider != null)
                 _delaySlider.onValueChanged.AddListener(OnDelayChanged);
+        }
+
+        private void OnBackClicked()
+        {
+            var manager = GetComponentInParent<ScreenManager>();
+            if (manager == null || manager.GameFlow == null) return;
+            if (manager.GameFlow.State == GameState.Simulating) return;
+
+            manager.GameFlow.ReturnToMenu();
+            manager.Show(ScreenId.LevelSelect);
         }
 
         private void OnDelayChanged(float val)
@@ -206,7 +250,15 @@ namespace AirSketch.UI
             if (_launchButton != null)
                 _launchButton.SetInteractable(_drawer.AreAllPathsValid() && (_playback == null || !_playback.IsRunning));
 
-            if (_batteryFills != null)
+            if (_batteryRows != null)
+            {
+                for (int i = 0; i < _batteryRows.Length && i < _drawer.DroneCount; i++)
+                {
+                    if (_batteryRows[i] != null)
+                        _batteryRows[i].SetFraction(_drawer.GetBatteryRemaining(i));
+                }
+            }
+            else if (_batteryFills != null)
             {
                 for (int i = 0; i < _batteryFills.Length && i < _drawer.DroneCount; i++)
                 {
@@ -214,6 +266,8 @@ namespace AirSketch.UI
                         _batteryFills[i].fillAmount = _drawer.GetBatteryRemaining(i);
                 }
             }
+
+            RefreshStatusSticker();
 
             if (_gauge != null && _scoreSource != null)
             {
@@ -224,6 +278,76 @@ namespace AirSketch.UI
             }
 
             RefreshDelaySlider();
+        }
+
+        private void RefreshStatusSticker()
+        {
+            if (_statusSticker == null || _drawer == null) return;
+
+            bool hasCollision = false;
+            bool hasZone = false;
+            bool hasNearMiss = false;
+            bool hasLowBatt = false;
+
+            LiveFeedback fb = _drawer.CurrentFeedback;
+            if (fb != null)
+            {
+                IReadOnlyList<WarningPoint> warnings = fb.Warnings;
+                for (int i = 0; i < warnings.Count; i++)
+                {
+                    switch (warnings[i].Kind)
+                    {
+                        case WarningKind.Collision: hasCollision = true; break;
+                        case WarningKind.ZoneEdge: hasZone = true; break;
+                        case WarningKind.NearMiss: hasNearMiss = true; break;
+                        case WarningKind.LowBattery: hasLowBatt = true; break;
+                    }
+                }
+            }
+
+            Color green = _theme != null ? _theme.Green : new Color32(0x2E, 0xD4, 0x7A, 0xFF);
+            Color amber = _theme != null ? _theme.Amber : new Color32(0xFF, 0xB0, 0x20, 0xFF);
+            Color red   = _theme != null ? _theme.Red   : new Color32(0xFF, 0x4D, 0x4D, 0xFF);
+            Color ink   = _theme != null ? _theme.Ink   : new Color32(0x11, 0x11, 0x11, 0xFF);
+
+            if (hasCollision)
+            {
+                _statusSticker.SetText("COLLISION!");
+                _statusSticker.ApplyTheme(_theme, red, _theme != null ? _theme.Cream : Color.white);
+                SetStatusIcon(_statusWarnSprite, _theme != null ? _theme.Cream : Color.white);
+            }
+            else if (hasZone)
+            {
+                _statusSticker.SetText("WARNING: ZONE");
+                _statusSticker.ApplyTheme(_theme, red, _theme != null ? _theme.Cream : Color.white);
+                SetStatusIcon(_statusWarnSprite, _theme != null ? _theme.Cream : Color.white);
+            }
+            else if (hasNearMiss)
+            {
+                _statusSticker.SetText("TOO CLOSE");
+                _statusSticker.ApplyTheme(_theme, amber, ink);
+                SetStatusIcon(_statusWarnSprite, ink);
+            }
+            else if (hasLowBatt)
+            {
+                _statusSticker.SetText("LOW BATTERY");
+                _statusSticker.ApplyTheme(_theme, amber, ink);
+                SetStatusIcon(_statusWarnSprite, ink);
+            }
+            else
+            {
+                _statusSticker.SetText("PATH CLEAR");
+                _statusSticker.ApplyTheme(_theme, green, ink);
+                SetStatusIcon(_statusOkSprite, ink);
+            }
+        }
+
+        private void SetStatusIcon(Sprite sprite, Color color)
+        {
+            if (_statusIcon == null) return;
+            _statusIcon.sprite = sprite;
+            _statusIcon.color = color;
+            _statusIcon.enabled = sprite != null;
         }
 
         private void OnLaunchClicked()

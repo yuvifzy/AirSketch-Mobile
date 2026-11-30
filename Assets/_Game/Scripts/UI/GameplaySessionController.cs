@@ -122,7 +122,8 @@ namespace AirSketch.UI
                 _drawer,
                 _playback,
                 scoreSource,
-                flow.LaunchDelays);
+                flow.LaunchDelays,
+                $"{def.Id}. {def.Name.ToUpperInvariant()}");
 
             _screenManager.Show(ScreenId.Gameplay);
         }

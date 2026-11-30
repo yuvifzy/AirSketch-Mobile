@@ -430,83 +430,257 @@ namespace AirSketch.Editor
 
             hud = root.AddComponent<GameplayHudView>();
 
-            // Efficiency Gauge (semicircle + needle)
-            EfficiencyGauge gauge = CreateUIAssets.BuildEfficiencyGauge(root.transform, theme, new Vector2(-260f, 790f));
+            // 1. Slim Top Bar (top-stretch, responsive across 16:9, 9:19.5, 9:21)
+            var topBar = new GameObject("TopBar", typeof(RectTransform));
+            topBar.transform.SetParent(root.transform, false);
+            var topRect = topBar.GetComponent<RectTransform>();
+            topRect.anchorMin = new Vector2(0f, 1f);
+            topRect.anchorMax = new Vector2(1f, 1f);
+            topRect.pivot = new Vector2(0.5f, 1f);
+            topRect.anchoredPosition = new Vector2(0f, -14f);
+            topRect.sizeDelta = new Vector2(-36f, 72f);
 
-            // Weather & Wind
-            var weatherSticker = InstantiateUi<Sticker>($"{PrefabDir}/Sticker.prefab", root.transform);
-            SetRect(weatherSticker.GetComponent<RectTransform>(), new Vector2(240f, 820f), new Vector2(280f, 60f));
-            weatherSticker.SetText("CLEAR", -2.5f);
+            BrutalButton backBtn = CreateButton(topBar.transform, theme, "BACK", theme.Cream, theme.Ink,
+                Vector2.zero, new Vector2(130f, 58f));
+            var backRect = backBtn.GetComponent<RectTransform>();
+            backRect.anchorMin = new Vector2(0f, 0.5f);
+            backRect.anchorMax = new Vector2(0f, 0.5f);
+            backRect.pivot = new Vector2(0f, 0.5f);
+            backRect.anchoredPosition = Vector2.zero;
+
+            TMP_Text levelName = CreateText("LevelName", topBar.transform, "1. BANGALORE", 34f, theme.HeadingFont, theme.Ink,
+                new Vector2(-20f, 0f), new Vector2(440f, 60f));
+
+            var weatherSticker = InstantiateUi<Sticker>($"{PrefabDir}/Sticker.prefab", topBar.transform);
+            var wRect = weatherSticker.GetComponent<RectTransform>();
+            wRect.anchorMin = new Vector2(1f, 0.5f);
+            wRect.anchorMax = new Vector2(1f, 0.5f);
+            wRect.pivot = new Vector2(1f, 0.5f);
+            wRect.anchoredPosition = new Vector2(-56f, 0f);
+            wRect.sizeDelta = new Vector2(200f, 52f);
+            weatherSticker.SetText("CLEAR", -2.0f);
             weatherSticker.ApplyTheme(theme, theme.Amber);
 
             var windGo = new GameObject("WindArrow", typeof(RectTransform));
-            windGo.transform.SetParent(root.transform, false);
+            windGo.transform.SetParent(topBar.transform, false);
             var windRect = windGo.GetComponent<RectTransform>();
-            SetRect(windRect, new Vector2(430f, 820f), new Vector2(64f, 24f));
+            windRect.anchorMin = new Vector2(1f, 0.5f);
+            windRect.anchorMax = new Vector2(1f, 0.5f);
+            windRect.pivot = new Vector2(1f, 0.5f);
+            windRect.anchoredPosition = Vector2.zero;
+            windRect.sizeDelta = new Vector2(44f, 16f);
             windGo.AddComponent<Image>().color = theme.Ink;
 
-            // Battery bars
+            // 2. Gauge + Status/Battery Card (top-stretch under TopBar)
+            var gaugeCard = InstantiateUi<BrutalPanel>($"{PrefabDir}/BrutalPanel.prefab", root.transform);
+            var cardRect = gaugeCard.GetComponent<RectTransform>();
+            cardRect.anchorMin = new Vector2(0f, 1f);
+            cardRect.anchorMax = new Vector2(1f, 1f);
+            cardRect.pivot = new Vector2(0.5f, 1f);
+            cardRect.anchoredPosition = new Vector2(0f, -96f);
+            cardRect.sizeDelta = new Vector2(-36f, 206f);
+            gaugeCard.ApplyTheme(theme, theme.Cream);
+
+            EfficiencyGauge gauge = CreateUIAssets.BuildEfficiencyGauge(gaugeCard.transform, theme, new Vector2(-280f, 6f));
+            var gRect = gauge.GetComponent<RectTransform>();
+            gRect.anchorMin = new Vector2(0f, 0.5f);
+            gRect.anchorMax = new Vector2(0f, 0.5f);
+            gRect.pivot = new Vector2(0f, 0.5f);
+            gRect.anchoredPosition = new Vector2(26f, 6f);
+
+            // Status sticker + icon (right top of GaugeCard)
+            var statusSticker = InstantiateUi<Sticker>($"{PrefabDir}/Sticker.prefab", gaugeCard.transform);
+            var stRect = statusSticker.GetComponent<RectTransform>();
+            stRect.anchorMin = new Vector2(1f, 1f);
+            stRect.anchorMax = new Vector2(1f, 1f);
+            stRect.pivot = new Vector2(1f, 1f);
+            stRect.anchoredPosition = new Vector2(-24f, -18f);
+            stRect.sizeDelta = new Vector2(360f, 52f);
+            statusSticker.SetText("PATH CLEAR", 1.5f);
+            statusSticker.ApplyTheme(theme, theme.Green, theme.Ink);
+
+            Sprite okSprite = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/_Game/Resources/Visuals/StatusOkIcon.png");
+            Sprite warnSprite = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/_Game/Resources/Visuals/StatusWarnIcon.png");
+            Sprite boltSprite = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/_Game/Resources/Visuals/BoltIcon.png");
+
+            var stIconGo = new GameObject("StatusIcon", typeof(RectTransform));
+            stIconGo.transform.SetParent(statusSticker.transform, false);
+            var stIconRect = stIconGo.GetComponent<RectTransform>();
+            stIconRect.anchorMin = new Vector2(0f, 0.5f);
+            stIconRect.anchorMax = new Vector2(0f, 0.5f);
+            stIconRect.pivot = new Vector2(0f, 0.5f);
+            stIconRect.anchoredPosition = new Vector2(14f, 0f);
+            stIconRect.sizeDelta = new Vector2(28f, 28f);
+            var statusIcon = stIconGo.AddComponent<Image>();
+            statusIcon.sprite = okSprite;
+            statusIcon.color = theme.Ink;
+            statusIcon.raycastTarget = false;
+
+            // Segmented battery rows (right bottom of GaugeCard)
             Color[] droneCols = { theme.Blue, theme.Green, theme.Amber };
             var batteryRoots = new GameObject[3];
-            var batteryFills = new Image[3];
+            var batteryRows = new SegmentedBatteryRow[3];
+            const int cellCount = 6;
             for (int i = 0; i < 3; i++)
             {
-                var bgGo = new GameObject($"BatteryBar_{i}", typeof(RectTransform));
-                bgGo.transform.SetParent(root.transform, false);
-                SetRect(bgGo.GetComponent<RectTransform>(), new Vector2(260f, 735f - i * 32f), new Vector2(320f, 20f));
-                bgGo.AddComponent<Image>().color = theme.Ink;
+                var rowGo = new GameObject($"BatteryRow_{i}", typeof(RectTransform));
+                rowGo.transform.SetParent(gaugeCard.transform, false);
+                var rRect = rowGo.GetComponent<RectTransform>();
+                rRect.anchorMin = new Vector2(1f, 0f);
+                rRect.anchorMax = new Vector2(1f, 0f);
+                rRect.pivot = new Vector2(1f, 0f);
+                rRect.anchoredPosition = new Vector2(-24f, 88f - i * 34f);
+                rRect.sizeDelta = new Vector2(360f, 28f);
 
-                var fillGo = new GameObject("Fill", typeof(RectTransform));
-                fillGo.transform.SetParent(bgGo.transform, false);
-                var fillRect = fillGo.GetComponent<RectTransform>();
-                fillRect.anchorMin = Vector2.zero;
-                fillRect.anchorMax = Vector2.one;
-                fillRect.offsetMin = new Vector2(3f, 3f);
-                fillRect.offsetMax = new Vector2(-3f, -3f);
-                var fillImg = fillGo.AddComponent<Image>();
-                fillImg.color = droneCols[i];
-                fillImg.type = Image.Type.Filled;
-                fillImg.fillMethod = Image.FillMethod.Horizontal;
-                fillImg.fillAmount = 1f;
+                var boltGo = new GameObject("Bolt", typeof(RectTransform));
+                boltGo.transform.SetParent(rowGo.transform, false);
+                var bRect = boltGo.GetComponent<RectTransform>();
+                bRect.anchorMin = new Vector2(0f, 0.5f);
+                bRect.anchorMax = new Vector2(0f, 0.5f);
+                bRect.pivot = new Vector2(0f, 0.5f);
+                bRect.anchoredPosition = Vector2.zero;
+                bRect.sizeDelta = new Vector2(22f, 22f);
+                var boltImg = boltGo.AddComponent<Image>();
+                boltImg.sprite = boltSprite;
+                boltImg.color = droneCols[i];
+                boltImg.raycastTarget = false;
 
-                batteryRoots[i] = bgGo;
-                batteryFills[i] = fillImg;
+                TMP_Text dLbl = CreateText($"D{i + 1}", rowGo.transform, $"D{i + 1}", 22f, theme.HeadingFont, droneCols[i],
+                    Vector2.zero, new Vector2(40f, 26f));
+                var dlRect = dLbl.GetComponent<RectTransform>();
+                dlRect.anchorMin = new Vector2(0f, 0.5f);
+                dlRect.anchorMax = new Vector2(0f, 0.5f);
+                dlRect.pivot = new Vector2(0f, 0.5f);
+                dlRect.anchoredPosition = new Vector2(24f, 0f);
+
+                var frameGo = new GameObject("CellsFrame", typeof(RectTransform));
+                frameGo.transform.SetParent(rowGo.transform, false);
+                var fRect = frameGo.GetComponent<RectTransform>();
+                fRect.anchorMin = new Vector2(0f, 0.5f);
+                fRect.anchorMax = new Vector2(0f, 0.5f);
+                fRect.pivot = new Vector2(0f, 0.5f);
+                fRect.anchoredPosition = new Vector2(70f, 0f);
+                fRect.sizeDelta = new Vector2(288f, 22f);
+                frameGo.AddComponent<Image>().color = theme.Ink;
+
+                var cells = new Image[cellCount];
+                float cellW = (288f - 6f - (cellCount - 1) * 4f) / cellCount;
+                for (int c = 0; c < cellCount; c++)
+                {
+                    var cGo = new GameObject($"Cell_{c}", typeof(RectTransform));
+                    cGo.transform.SetParent(frameGo.transform, false);
+                    var cRect = cGo.GetComponent<RectTransform>();
+                    cRect.anchorMin = new Vector2(0f, 0.5f);
+                    cRect.anchorMax = new Vector2(0f, 0.5f);
+                    cRect.pivot = new Vector2(0f, 0.5f);
+                    cRect.anchoredPosition = new Vector2(3f + c * (cellW + 4f), 0f);
+                    cRect.sizeDelta = new Vector2(cellW, 16f);
+                    cells[c] = cGo.AddComponent<Image>();
+                    cells[c].color = droneCols[i];
+                    cells[c].raycastTarget = false;
+                }
+
+                var rowComp = rowGo.AddComponent<SegmentedBatteryRow>();
+                rowComp.Configure(theme, boltImg, dLbl, cells, droneCols[i]);
+                batteryRoots[i] = rowGo;
+                batteryRows[i] = rowComp;
             }
 
-            // Drone chips + Delay slider + Action buttons
+            // 3. Bottom Control Dock (bottom-stretch)
+            var dockPanel = InstantiateUi<BrutalPanel>($"{PrefabDir}/BrutalPanel.prefab", root.transform);
+            var dockRect = dockPanel.GetComponent<RectTransform>();
+            dockRect.anchorMin = new Vector2(0f, 0f);
+            dockRect.anchorMax = new Vector2(1f, 0f);
+            dockRect.pivot = new Vector2(0.5f, 0f);
+            dockRect.anchoredPosition = new Vector2(0f, 18f);
+            dockRect.sizeDelta = new Vector2(-36f, 214f);
+            dockPanel.ApplyTheme(theme, theme.Cream);
+
+            // Multi-drone chips + Delay slider (top row inside dock)
             var chips = new BrutalButton[3];
             for (int i = 0; i < 3; i++)
             {
-                chips[i] = CreateButton(root.transform, theme, $"D{i + 1}", droneCols[i], theme.Cream,
-                    new Vector2(-280f + i * 160f, -640f), new Vector2(140f, 68f));
+                chips[i] = CreateButton(dockPanel.transform, theme, $"D{i + 1}", droneCols[i], theme.Cream,
+                    Vector2.zero, new Vector2(120f, 58f));
+                var cRect = chips[i].GetComponent<RectTransform>();
+                cRect.anchorMin = new Vector2(0f, 1f);
+                cRect.anchorMax = new Vector2(0f, 1f);
+                cRect.pivot = new Vector2(0f, 1f);
+                cRect.anchoredPosition = new Vector2(22f + i * 134f, -16f);
             }
 
             var delayPanel = new GameObject("DelayPanel", typeof(RectTransform));
-            delayPanel.transform.SetParent(root.transform, false);
-            SetRect(delayPanel.GetComponent<RectTransform>(), new Vector2(220f, -640f), new Vector2(380f, 80f));
-            TMP_Text delayLabel = CreateText("DelayLabel", delayPanel.transform, "Delay D1: 0.0s", 24f, theme.BodyFont, theme.Ink,
-                new Vector2(0f, 22f), new Vector2(360f, 32f));
-            Slider delaySlider = CreateSlider(delayPanel.transform, theme, new Vector2(0f, -16f), new Vector2(340f, 30f));
+            delayPanel.transform.SetParent(dockPanel.transform, false);
+            var dpRect = delayPanel.GetComponent<RectTransform>();
+            dpRect.anchorMin = new Vector2(1f, 1f);
+            dpRect.anchorMax = new Vector2(1f, 1f);
+            dpRect.pivot = new Vector2(1f, 1f);
+            dpRect.anchoredPosition = new Vector2(-22f, -14f);
+            dpRect.sizeDelta = new Vector2(360f, 66f);
+
+            TMP_Text delayLabel = CreateText("DelayLabel", delayPanel.transform, "Delay D1: 0.0s", 22f, theme.BodyFont, theme.Ink,
+                new Vector2(0f, 18f), new Vector2(340f, 28f));
+            Slider delaySlider = CreateSlider(delayPanel.transform, theme, new Vector2(0f, -14f), new Vector2(320f, 24f));
             delaySlider.maxValue = 5f;
             delaySlider.value = 0f;
 
-            BrutalButton undoBtn = CreateButton(root.transform, theme, "UNDO", theme.Cream, theme.Ink,
-                new Vector2(-320f, -780f), new Vector2(220f, 92f));
-            BrutalButton clearBtn = CreateButton(root.transform, theme, "CLEAR", theme.Amber, theme.Ink,
-                new Vector2(-70f, -780f), new Vector2(220f, 92f));
-            launchBtn = CreateButton(root.transform, theme, "LAUNCH", theme.Green, theme.Ink,
-                new Vector2(240f, -780f), new Vector2(340f, 100f));
+            // Planning dock group (Undo/Clear grouped left, Launch larger right)
+            var planningGroup = new GameObject("PlanningDockGroup", typeof(RectTransform));
+            planningGroup.transform.SetParent(dockPanel.transform, false);
+            var pgRect = planningGroup.GetComponent<RectTransform>();
+            pgRect.anchorMin = new Vector2(0f, 0f);
+            pgRect.anchorMax = new Vector2(1f, 0f);
+            pgRect.pivot = new Vector2(0.5f, 0f);
+            pgRect.anchoredPosition = new Vector2(0f, 18f);
+            pgRect.sizeDelta = new Vector2(-40f, 102f);
 
-            BrutalButton s1x = CreateButton(root.transform, theme, "1X", theme.Blue, theme.Cream,
-                new Vector2(-260f, -900f), new Vector2(180f, 74f));
-            BrutalButton s2x = CreateButton(root.transform, theme, "2X", theme.Blue, theme.Cream,
-                new Vector2(-40f, -900f), new Vector2(180f, 74f));
-            BrutalButton skipBtn = CreateButton(root.transform, theme, "SKIP", theme.Amber, theme.Ink,
-                new Vector2(220f, -900f), new Vector2(240f, 74f));
+            BrutalButton undoBtn = CreateButton(planningGroup.transform, theme, "UNDO", theme.Cream, theme.Ink,
+                Vector2.zero, new Vector2(180f, 84f));
+            var uRect = undoBtn.GetComponent<RectTransform>();
+            uRect.anchorMin = new Vector2(0f, 0.5f);
+            uRect.anchorMax = new Vector2(0f, 0.5f);
+            uRect.pivot = new Vector2(0f, 0.5f);
+            uRect.anchoredPosition = Vector2.zero;
+
+            BrutalButton clearBtn = CreateButton(planningGroup.transform, theme, "CLEAR", theme.Amber, theme.Ink,
+                Vector2.zero, new Vector2(180f, 84f));
+            var clRect = clearBtn.GetComponent<RectTransform>();
+            clRect.anchorMin = new Vector2(0f, 0.5f);
+            clRect.anchorMax = new Vector2(0f, 0.5f);
+            clRect.pivot = new Vector2(0f, 0.5f);
+            clRect.anchoredPosition = new Vector2(194f, 0f);
+
+            launchBtn = CreateButton(planningGroup.transform, theme, "LAUNCH", theme.Green, theme.Ink,
+                Vector2.zero, new Vector2(380f, 92f));
+            var lRect = launchBtn.GetComponent<RectTransform>();
+            lRect.anchorMin = new Vector2(1f, 0.5f);
+            lRect.anchorMax = new Vector2(1f, 0.5f);
+            lRect.pivot = new Vector2(1f, 0.5f);
+            lRect.anchoredPosition = Vector2.zero;
+
+            // Playback segmented control (only shown during simulation)
+            var playbackGroup = new GameObject("PlaybackSegmentedGroup", typeof(RectTransform));
+            playbackGroup.transform.SetParent(dockPanel.transform, false);
+            var pbRect = playbackGroup.GetComponent<RectTransform>();
+            pbRect.anchorMin = new Vector2(0.5f, 0f);
+            pbRect.anchorMax = new Vector2(0.5f, 0f);
+            pbRect.pivot = new Vector2(0.5f, 0f);
+            pbRect.anchoredPosition = new Vector2(0f, 22f);
+            pbRect.sizeDelta = new Vector2(680f, 84f);
+
+            BrutalButton s1x = CreateButton(playbackGroup.transform, theme, "1X", theme.Blue, theme.Cream,
+                new Vector2(-210f, 0f), new Vector2(180f, 76f));
+            BrutalButton s2x = CreateButton(playbackGroup.transform, theme, "2X", theme.Blue, theme.Cream,
+                new Vector2(0f, 0f), new Vector2(180f, 76f));
+            BrutalButton skipBtn = CreateButton(playbackGroup.transform, theme, "SKIP", theme.Amber, theme.Ink,
+                new Vector2(220f, 0f), new Vector2(220f, 76f));
+            playbackGroup.SetActive(false);
 
             hud.Configure(theme, gauge, weatherSticker, windRect,
-                batteryFills, batteryRoots, chips, delayPanel, delaySlider, delayLabel,
-                undoBtn, clearBtn, launchBtn, s1x, s2x, skipBtn);
+                null, batteryRoots, chips, delayPanel, delaySlider, delayLabel,
+                undoBtn, clearBtn, launchBtn, s1x, s2x, skipBtn,
+                backBtn, levelName, statusSticker, statusIcon, okSprite, warnSprite,
+                batteryRows, planningGroup, playbackGroup);
 
             return root;
         }
