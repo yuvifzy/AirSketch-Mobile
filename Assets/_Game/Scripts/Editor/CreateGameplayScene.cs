@@ -99,7 +99,7 @@ namespace AirSketch.Editor
             var hud = canvasGo.AddComponent<GameplayHudView>();
 
             // Top bar: EfficiencyGauge + Weather Sticker + Wind Arrow
-            EfficiencyGauge gauge = BuildEfficiencyGauge(canvasGo.transform, theme, new Vector2(-260f, 790f));
+            EfficiencyGauge gauge = CreateUIAssets.BuildEfficiencyGauge(canvasGo.transform, theme, new Vector2(-260f, 790f));
 
             var weatherSticker = InstantiateUi<Sticker>($"{PrefabDir}/Sticker.prefab", canvasGo.transform);
             SetRect(weatherSticker.GetComponent<RectTransform>(), new Vector2(240f, 820f), new Vector2(280f, 60f));
@@ -172,68 +172,10 @@ namespace AirSketch.Editor
 
             hud.Configure(theme, gauge, weatherSticker, windRect,
                 batteryFills, batteryRoots, chips, delayPanel, delaySlider, delayLabel,
-                null, undoBtn, clearBtn, launchBtn, s1x, s2x, skipBtn);
+                undoBtn, clearBtn, launchBtn, s1x, s2x, skipBtn);
 
             var binder = canvasGo.AddComponent<GameplayHudBinder>();
             binder.Configure(bootstrap, hud, launchBtn);
-        }
-
-        private static EfficiencyGauge BuildEfficiencyGauge(Transform parent, ThemeConfig theme, Vector2 pos)
-        {
-            CreateUIAssets.EnsureSprites();
-            var arcSprite = AssetDatabase.LoadAssetAtPath<Sprite>(CreateUIAssets.SemiCircleArcPath);
-
-            var go = new GameObject("EfficiencyGauge", typeof(RectTransform));
-            go.transform.SetParent(parent, false);
-            SetRect(go.GetComponent<RectTransform>(), pos, new Vector2(300f, 190f));
-
-            // 4 radial-filled semicircle bands (Red <40, Amber 40-65, Green 65-85, Blue 85-100)
-            var arcCenter = new Vector2(0f, -24f);
-            var arcSize = new Vector2(240f, 240f);
-            AddArcBand(go.transform, "BandBlue", arcSprite, theme.Blue, 0.50f, arcCenter, arcSize);
-            AddArcBand(go.transform, "BandGreen", arcSprite, theme.Green, 0.425f, arcCenter, arcSize);
-            AddArcBand(go.transform, "BandAmber", arcSprite, theme.Amber, 0.325f, arcCenter, arcSize);
-            AddArcBand(go.transform, "BandRed", arcSprite, theme.Red, 0.20f, arcCenter, arcSize);
-
-            var needleGo = new GameObject("Needle", typeof(RectTransform));
-            needleGo.transform.SetParent(go.transform, false);
-            var needleRect = needleGo.GetComponent<RectTransform>();
-            needleRect.anchorMin = new Vector2(0.5f, 0.5f);
-            needleRect.anchorMax = new Vector2(0.5f, 0.5f);
-            needleRect.pivot = new Vector2(0.5f, 0f);
-            needleRect.anchoredPosition = arcCenter;
-            needleRect.sizeDelta = new Vector2(8f, 92f);
-            var needleImg = needleGo.AddComponent<Image>();
-            needleImg.color = theme.Ink;
-
-            var hubGo = new GameObject("Hub", typeof(RectTransform));
-            hubGo.transform.SetParent(go.transform, false);
-            SetRect(hubGo.GetComponent<RectTransform>(), arcCenter, new Vector2(18f, 18f));
-            hubGo.AddComponent<Image>().color = theme.Ink;
-
-            TMP_Text valLabel = CreateText("EfficiencyLabel", go.transform, "0.0%", 36f, theme.HeadingFont, theme.Ink,
-                new Vector2(0f, -68f), new Vector2(220f, 48f));
-
-            var gauge = go.AddComponent<EfficiencyGauge>();
-            gauge.Configure(needleRect, valLabel);
-            return gauge;
-        }
-
-        private static void AddArcBand(
-            Transform parent, string name, Sprite arcSprite, Color col, float fillAmount, Vector2 pos, Vector2 size)
-        {
-            var go = new GameObject(name, typeof(RectTransform));
-            go.transform.SetParent(parent, false);
-            SetRect(go.GetComponent<RectTransform>(), pos, size);
-            var img = go.AddComponent<Image>();
-            img.sprite = arcSprite;
-            img.color = col;
-            img.type = Image.Type.Filled;
-            img.fillMethod = Image.FillMethod.Radial360;
-            img.fillOrigin = (int)Image.Origin360.Left;
-            img.fillClockwise = true;
-            img.fillAmount = fillAmount;
-            img.raycastTarget = false;
         }
 
         private static Slider CreateDelaySlider(Transform parent, ThemeConfig theme, Vector2 pos, Vector2 size)
@@ -280,6 +222,7 @@ namespace AirSketch.Editor
             tmp.color = color;
             tmp.alignment = TextAlignmentOptions.Center;
             tmp.extraPadding = true;
+            tmp.overflowMode = TextOverflowModes.Overflow;
             tmp.raycastTarget = false;
             if (font != null) tmp.font = font;
             return tmp;
