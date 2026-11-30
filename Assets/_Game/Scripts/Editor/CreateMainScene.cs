@@ -739,7 +739,7 @@ namespace AirSketch.Editor
             tmp.extraPadding = false;
             tmp.overflowMode = TextOverflowModes.Overflow;
             tmp.raycastTarget = false;
-            if (font != null) tmp.font = font;
+            ThemeConfig.ApplyFont(tmp, font);
             return tmp;
         }
 

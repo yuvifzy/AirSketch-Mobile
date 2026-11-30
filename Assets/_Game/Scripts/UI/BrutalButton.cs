@@ -59,7 +59,7 @@ namespace AirSketch.UI
 
         public void ApplyTheme(ThemeConfig theme, Color? faceColor = null, Color? textColor = null)
         {
-            if (theme == null) return;
+            if (theme == null) throw new ArgumentNullException(nameof(theme));
             _theme = theme;
 
             if (_shadowImage != null) _shadowImage.color = theme.Ink;
@@ -77,7 +77,7 @@ namespace AirSketch.UI
 
             if (_label != null)
             {
-                if (theme.HeadingFont != null) _label.font = theme.HeadingFont;
+                ThemeConfig.ApplyFont(_label, theme.HeadingFont);
                 _label.color = textColor ?? theme.Cream;
             }
         }

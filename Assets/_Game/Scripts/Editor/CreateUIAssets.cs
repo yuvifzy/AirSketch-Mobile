@@ -316,7 +316,7 @@ namespace AirSketch.Editor
             tmp.fontSize = fontSize;
             tmp.alignment = TextAlignmentOptions.Center;
             tmp.raycastTarget = false;
-            if (font != null) tmp.font = font;
+            ThemeConfig.ApplyFont(tmp, font);
             return tmp;
         }
 

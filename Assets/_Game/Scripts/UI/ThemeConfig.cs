@@ -1,3 +1,4 @@
+using System;
 using TMPro;
 using UnityEngine;
 
@@ -24,5 +25,14 @@ namespace AirSketch.UI
         [Header("Typography")]
         public TMP_FontAsset HeadingFont;
         public TMP_FontAsset BodyFont;
+
+        public static void ApplyFont(TMP_Text text, TMP_FontAsset font)
+        {
+            if (text == null) throw new ArgumentNullException(nameof(text));
+            if (font == null)
+                throw new InvalidOperationException("A ThemeConfig font asset must be assigned to every UI text component.");
+
+            text.font = font;
+        }
     }
 }

@@ -1,3 +1,4 @@
+using System;
 using TMPro;
 using UnityEngine;
 
@@ -29,15 +30,16 @@ namespace AirSketch.UI
 
         public void Configure(ThemeConfig theme, BrutalPanel panel, TMP_Text label, RectTransform rect)
         {
+            if (theme == null) throw new ArgumentNullException(nameof(theme));
             _theme = theme;
             _panel = panel;
             _label = label;
             _rect = rect;
-            if (_panel != null && _theme != null)
+            if (_panel != null)
                 _panel.ApplyTheme(_theme, _theme.Cream);
-            if (_label != null && _theme != null)
+            if (_label != null)
             {
-                if (_theme.BodyFont != null) _label.font = _theme.BodyFont;
+                ThemeConfig.ApplyFont(_label, _theme.BodyFont);
                 _label.color = _theme.Ink;
             }
             if (_rect != null)
