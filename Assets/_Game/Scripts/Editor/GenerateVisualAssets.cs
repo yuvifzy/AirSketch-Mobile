@@ -176,8 +176,8 @@ namespace AirSketch.Editor
                     float dx = x + 0.5f - center;
                     float dy = y + 0.5f - center;
                     float radius = Mathf.Sqrt(dx * dx + dy * dy);
-                    float outerAlpha = 1f - Mathf.SmoothStep(outerRadius - 1f, outerRadius + 1f, radius);
-                    float innerAlpha = Mathf.SmoothStep(innerRadius - 1f, innerRadius + 1f, radius);
+                    float outerAlpha = 1f - SmoothStepEdges(outerRadius - 1f, outerRadius + 1f, radius);
+                    float innerAlpha = SmoothStepEdges(innerRadius - 1f, innerRadius + 1f, radius);
                     px[y * size + x] = new Color(1f, 1f, 1f, outerAlpha * innerAlpha);
                 }
             }
@@ -221,12 +221,18 @@ namespace AirSketch.Editor
                 for (int x = 0; x < width; x++)
                 {
                     float distance = Mathf.Abs(x + 0.5f - center);
-                    float alpha = 1f - Mathf.SmoothStep(halfWidth - 1f, halfWidth + 1f, distance);
+                    float alpha = 1f - SmoothStepEdges(halfWidth - 1f, halfWidth + 1f, distance);
                     px[y * width + x] = new Color(1f, 1f, 1f, alpha);
                 }
             }
 
             SavePng(tex, px, path);
+        }
+
+        private static float SmoothStepEdges(float edge0, float edge1, float value)
+        {
+            float t = Mathf.InverseLerp(edge0, edge1, value);
+            return t * t * (3f - 2f * t);
         }
 
         private static void WriteBoltIcon(string path)
