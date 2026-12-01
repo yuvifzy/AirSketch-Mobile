@@ -881,4 +881,53 @@ namespace AirSketch.Editor
             rect.sizeDelta = size;
         }
     }
+
+    [InitializeOnLoad]
+    internal static class PlayFromMainScene
+    {
+        private const string MenuPath = "AirSketch/Toggle Play From Main";
+        private const string PreferenceKey = "AirSketch.PlayFromMain";
+        private const string MainScenePath = "Assets/Scenes/Main.unity";
+
+        static PlayFromMainScene()
+        {
+            EditorApplication.delayCall += ApplySetting;
+            EditorApplication.projectChanged += ApplySetting;
+        }
+
+        [MenuItem(MenuPath, false, 500)]
+        private static void Toggle()
+        {
+            EditorPrefs.SetBool(PreferenceKey, !IsEnabled);
+            ApplySetting();
+        }
+
+        [MenuItem(MenuPath, true)]
+        private static bool UpdateCheckedState()
+        {
+            Menu.SetChecked(MenuPath, IsEnabled);
+            return true;
+        }
+
+        private static bool IsEnabled => EditorPrefs.GetBool(PreferenceKey, true);
+
+        private static void ApplySetting()
+        {
+            if (!IsEnabled)
+            {
+                EditorSceneManager.playModeStartScene = null;
+                return;
+            }
+
+            SceneAsset mainScene = AssetDatabase.LoadAssetAtPath<SceneAsset>(MainScenePath);
+            if (mainScene == null)
+            {
+                EditorSceneManager.playModeStartScene = null;
+                Debug.LogError($"[PlayFromMain] Main scene is missing at '{MainScenePath}'.");
+                return;
+            }
+
+            EditorSceneManager.playModeStartScene = mainScene;
+        }
+    }
 }
