@@ -19,18 +19,15 @@ namespace AirSketch.Editor
     public static class CreateGameplayScene
     {
         private const string ScenePath = "Assets/Scenes/Gameplay.unity";
-        private const string ThemePath = "Assets/_Game/UI/ThemeConfig.asset";
         [MenuItem("AirSketch/Create Gameplay Scene")]
         public static void Create()
         {
-            ThemeConfig theme = AssetDatabase.LoadAssetAtPath<ThemeConfig>(ThemePath);
-            if (theme == null)
-            {
-                CreateUIAssets.Create();
-                theme = AssetDatabase.LoadAssetAtPath<ThemeConfig>(ThemePath);
-            }
+            if (CreateMainScene.AbortIfPlaying("Create Gameplay Scene"))
+                return;
 
+            CreateMainScene.ValidateRequiredAssets();
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            ThemeConfig theme = CreateMainScene.LoadThemeOrThrow();
 
             // 1. Top-down orthographic camera
             var camGo = new GameObject("Main Camera");
@@ -64,6 +61,7 @@ namespace AirSketch.Editor
             var bootstrap = rootGo.AddComponent<GameplayBootstrap>();
 
             // 5. Gameplay HUD Canvas
+            theme = CreateMainScene.LoadThemeOrThrow();
             BuildHudCanvas(theme, bootstrap);
 
             string dir = Path.GetDirectoryName(ScenePath);

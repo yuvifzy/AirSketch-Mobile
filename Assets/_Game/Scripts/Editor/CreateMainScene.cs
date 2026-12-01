@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using AirSketch.App;
 using AirSketch.UI;
@@ -27,14 +28,12 @@ namespace AirSketch.Editor
         [MenuItem("AirSketch/Create Main Scene")]
         public static void Create()
         {
-            ThemeConfig theme = AssetDatabase.LoadAssetAtPath<ThemeConfig>(ThemePath);
-            if (theme == null)
-            {
-                CreateUIAssets.Create();
-                theme = AssetDatabase.LoadAssetAtPath<ThemeConfig>(ThemePath);
-            }
+            if (AbortIfPlaying("Create Main Scene"))
+                return;
 
+            ValidateRequiredAssets();
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            ThemeConfig theme = LoadThemeOrThrow();
 
             // 1. Camera & Light
             var camGo = new GameObject("Main Camera");
@@ -77,6 +76,7 @@ namespace AirSketch.Editor
 
             var manager = canvasGo.AddComponent<ScreenManager>();
 
+            theme = LoadThemeOrThrow();
             var roots = new GameObject[9];
             roots[(int)ScreenId.Splash] = BuildSplash(canvasGo.transform, theme, manager);
             roots[(int)ScreenId.Home] = BuildHome(canvasGo.transform, theme, manager);
@@ -106,10 +106,85 @@ namespace AirSketch.Editor
         [MenuItem("AirSketch/Rebuild Gameplay HUD")]
         public static void RebuildGameplayHud()
         {
+            if (AbortIfPlaying("Rebuild Gameplay HUD"))
+                return;
+
             GenerateVisualAssets.Generate();
             CreateUIAssets.Create();
             Create();
             CreateGameplayScene.Create();
+        }
+
+        [MenuItem("AirSketch/Rebuild Everything")]
+        public static void RebuildEverything()
+        {
+            if (AbortIfPlaying("Rebuild Everything"))
+                return;
+
+            GenerateVisualAssets.Generate();
+            CreateUIAssets.Create();
+            Create();
+            CreateGameplayScene.Create();
+            ValidateRebuildArtifacts();
+        }
+
+        internal static bool AbortIfPlaying(string action)
+        {
+            if (!EditorApplication.isPlaying)
+                return false;
+
+            EditorUtility.DisplayDialog(
+                $"Cannot {action}",
+                "Exit Play Mode before generating AirSketch assets or scenes.",
+                "OK");
+            return true;
+        }
+
+        internal static void ValidateRequiredAssets()
+        {
+            ThemeConfig theme = LoadThemeOrThrow();
+            if (theme.HeadingFont == null)
+                throw new InvalidOperationException($"ThemeConfig at '{ThemePath}' has no heading font assigned.");
+            if (theme.BodyFont == null)
+                throw new InvalidOperationException($"ThemeConfig at '{ThemePath}' has no body font assigned.");
+
+            RequireAsset<GameObject>($"{PrefabDir}/BrutalButton.prefab");
+            RequireAsset<GameObject>($"{PrefabDir}/BrutalPanel.prefab");
+            RequireAsset<GameObject>($"{PrefabDir}/Sticker.prefab");
+            RequireAsset<GameObject>($"{PrefabDir}/Toast.prefab");
+
+            RequireAsset<Sprite>("Assets/_Game/UI/Sprites/StarFilled.png");
+            RequireAsset<Sprite>("Assets/_Game/UI/Sprites/StarEmpty.png");
+            RequireAsset<Sprite>($"{GenerateVisualAssets.OutputDir}/StatusOkIcon.png");
+            RequireAsset<Sprite>($"{GenerateVisualAssets.OutputDir}/StatusWarnIcon.png");
+            RequireAsset<Sprite>($"{GenerateVisualAssets.OutputDir}/BoltIcon.png");
+            RequireAsset<Sprite>($"{GenerateVisualAssets.OutputDir}/GaugeArc.png");
+            RequireAsset<Sprite>($"{GenerateVisualAssets.OutputDir}/GaugeHub.png");
+            RequireAsset<Sprite>($"{GenerateVisualAssets.OutputDir}/GaugeNeedle.png");
+        }
+
+        internal static ThemeConfig LoadThemeOrThrow()
+        {
+            ThemeConfig theme = AssetDatabase.LoadAssetAtPath<ThemeConfig>(ThemePath);
+            if (theme == null)
+                throw new InvalidOperationException(
+                    $"Required ThemeConfig is missing or invalid at '{ThemePath}'. Run AirSketch/Rebuild Everything.");
+            return theme;
+        }
+
+        private static void ValidateRebuildArtifacts()
+        {
+            ValidateRequiredAssets();
+            RequireAsset<SceneAsset>(ScenePath);
+            RequireAsset<SceneAsset>("Assets/Scenes/Gameplay.unity");
+            Debug.Log("Validated AirSketch visual assets, UI assets, and generated scenes.");
+        }
+
+        private static void RequireAsset<T>(string assetPath) where T : UnityEngine.Object
+        {
+            if (AssetDatabase.LoadAssetAtPath<T>(assetPath) == null)
+                throw new InvalidOperationException(
+                    $"Required {typeof(T).Name} asset is missing or invalid at '{assetPath}'. Run AirSketch/Rebuild Everything.");
         }
 
         private static GameObject BuildSplash(Transform parent, ThemeConfig theme, ScreenManager manager)
