@@ -1,6 +1,5 @@
 using System;
 using System.Collections;
-using AirSketch.View;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.XR.ARCore;
