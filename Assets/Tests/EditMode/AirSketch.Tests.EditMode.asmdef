@@ -5,7 +5,8 @@
     "UnityEngine.TestRunner",
     "UnityEditor.TestRunner",
     "AirSketch.Sim",
-    "AirSketch.App"
+    "AirSketch.App",
+    "AirSketch.View"
   ],
   "includePlatforms": [
     "Editor"

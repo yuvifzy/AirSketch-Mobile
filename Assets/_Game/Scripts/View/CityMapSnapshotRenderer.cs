@@ -53,7 +53,7 @@ namespace AirSketch.View
                 for (int i = 0; i < refMetrics.Count; i++)
                     AddPathOverlay(refMetrics[i].Path, CityMeshBuilder.GreenColor, 0.11f, 0.22f);
             }
-            if (youPaths != null)
+            if (CountDrawablePaths(youPaths) > 0)
             {
                 for (int i = 0; i < youPaths.Count; i++)
                     AddPathOverlay(youPaths[i], CityMeshBuilder.BlueColor, 0.135f, 0.22f);
@@ -70,6 +70,21 @@ namespace AirSketch.View
             ClearPathOverlays();
             _rigRoot.SetActive(false);
             return _rt;
+        }
+
+        public static int CountDrawablePaths(IReadOnlyList<IReadOnlyList<Vec2>> paths)
+        {
+            if (paths == null) return 0;
+
+            int count = 0;
+            for (int i = 0; i < paths.Count; i++)
+            {
+                IReadOnlyList<Vec2> path = paths[i];
+                if (path != null && path.Count >= 2)
+                    count++;
+            }
+
+            return count;
         }
 
         private void EnsureRig(int resolution)

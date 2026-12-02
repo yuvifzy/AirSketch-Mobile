@@ -6,6 +6,7 @@ using AirSketch.App;
 using AirSketch.Sim.Core;
 using AirSketch.Sim.Scoring;
 using AirSketch.Sim.Simulator;
+using AirSketch.View;
 using NUnit.Framework;
 
 namespace AirSketch.Tests.EditMode
@@ -217,6 +218,46 @@ namespace AirSketch.Tests.EditMode
             flow.StartPlanning();
             Assert.That(flow.State, Is.EqualTo(GameState.Planning));
             Assert.That(flow.SelectedLevel.Id, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void CityMapSnapshotRenderer_CountDrawablePaths_HandlesNullAndEmptyPaths()
+        {
+            Assert.That(CityMapSnapshotRenderer.CountDrawablePaths(null), Is.Zero);
+            Assert.That(
+                CityMapSnapshotRenderer.CountDrawablePaths(Array.Empty<IReadOnlyList<Vec2>>()),
+                Is.Zero);
+
+            IReadOnlyList<Vec2>[] invalidPaths =
+            {
+                null,
+                Array.Empty<Vec2>(),
+                new List<Vec2> { new Vec2(0f, 0f) }
+            };
+            Assert.That(CityMapSnapshotRenderer.CountDrawablePaths(invalidPaths), Is.Zero);
+        }
+
+        [TestCase(1, 1)]
+        [TestCase(4, 2)]
+        public void CityMapSnapshotRenderer_CountDrawablePaths_AcceptsGameFlowDronePaths(
+            int levelId,
+            int expectedDroneCount)
+        {
+            var flow = new GameFlow(new SaveService(_tempDir));
+            flow.SaveData.HighestUnlockedLevel = levelId;
+            flow.SelectLevel(levelId);
+            flow.StartPlanning();
+
+            Assert.That(flow.CurrentCity.Drones.Count, Is.EqualTo(expectedDroneCount));
+            var paths = new IReadOnlyList<Vec2>[expectedDroneCount];
+            for (int i = 0; i < paths.Length; i++)
+                paths[i] = flow.ReferenceMetrics[i].Path;
+
+            flow.StartSimulation(paths);
+
+            Assert.That(
+                CityMapSnapshotRenderer.CountDrawablePaths(flow.DrawnPaths),
+                Is.EqualTo(expectedDroneCount));
         }
     }
 }
