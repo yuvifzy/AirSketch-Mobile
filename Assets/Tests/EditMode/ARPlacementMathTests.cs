@@ -8,9 +8,9 @@ namespace AirSketch.Tests.EditMode
     [TestFixture]
     public sealed class ARPlacementMathTests
     {
-        [TestCase(-1f, ARPlacementMath.MinScale)]
-        [TestCase(1f, 1f)]
-        [TestCase(10f, ARPlacementMath.MaxScale)]
+        [TestCase(ARPlacementMath.MinScale - 1f, ARPlacementMath.MinScale)]
+        [TestCase(ARPlacementMath.DefaultScale, ARPlacementMath.DefaultScale)]
+        [TestCase(ARPlacementMath.MaxScale + 1f, ARPlacementMath.MaxScale)]
         public void ClampScale_ConstrainsScale(float input, float expected)
         {
             Assert.That(ARPlacementMath.ClampScale(input), Is.EqualTo(expected).Within(1e-6f));
