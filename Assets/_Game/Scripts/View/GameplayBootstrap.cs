@@ -1,15 +1,17 @@
+using System;
 using AirSketch.App;
 using AirSketch.Sim.City;
 using AirSketch.Sim.Pathing;
 using AirSketch.Sim.Scoring;
 using AirSketch.Sim.Simulator;
 using UnityEngine;
+using Unity.InferenceEngine;
 
 namespace AirSketch.View
 {
     /// <summary>
     /// Scene bootstrap that loads a level via <see cref="LevelLoader"/>,
-    /// generates the city, wires drawing + playback + <see cref="SimScoreSource"/>.
+    /// generates the city, and wires drawing, playback, and score estimation.
     /// </summary>
     public sealed class GameplayBootstrap : MonoBehaviour
     {
@@ -19,6 +21,8 @@ namespace AirSketch.View
         [SerializeField] private Map2DPointer _pointer;
         [SerializeField] private PathDrawingController _drawer;
         [SerializeField] private SimulationPlayback _playback;
+        [SerializeField] private ModelAsset _scorerModel;
+        [SerializeField] private TextAsset _scorerNormalization;
         private RectTransform _mapViewport;
 
         public LevelDef LevelDef { get; private set; }
@@ -27,11 +31,17 @@ namespace AirSketch.View
         public PhysicsConfig Physics { get; private set; }
         public PhysicsConfig.WeatherPreset Weather { get; private set; }
         public ScoreConfig ScoreConfig { get; private set; }
-        public SimScoreSource ScoreSource { get; private set; }
+        public IScoreSource ScoreSource { get; private set; }
         public float[] LaunchDelays { get; private set; }
 
         public PathDrawingController Drawer => _drawer;
         public SimulationPlayback Playback => _playback;
+
+        public void ConfigureScorerAssets(ModelAsset scorerModel, TextAsset normalization)
+        {
+            _scorerModel = scorerModel;
+            _scorerNormalization = normalization;
+        }
 
         public void SetMapViewport(RectTransform mapViewport)
         {
@@ -57,7 +67,16 @@ namespace AirSketch.View
 
             City = CityGenerator.Generate(genParams, LevelDef.Seed, Physics);
             Refs = ReferenceMetrics.Compute(City, Physics, Weather, genParams.SafetyMargin);
-            ScoreSource = new SimScoreSource(City, Refs, LevelDef.BatteryMargin, Physics, Weather, ScoreConfig);
+            var exactScoreSource = new SimScoreSource(City, Refs, LevelDef.BatteryMargin, Physics, Weather, ScoreConfig);
+            ScoreSource = new ScorerService(
+                exactScoreSource,
+                City,
+                Refs,
+                LevelDef.BatteryMargin,
+                Physics,
+                Weather,
+                _scorerModel,
+                _scorerNormalization);
             LaunchDelays = new float[City.Drones.Count];
         }
 
@@ -109,6 +128,12 @@ namespace AirSketch.View
         {
             if (_cameraFitter != null && City != null)
                 _cameraFitter.Fit(City.MapSize, _mapViewport);
+        }
+
+        private void OnDestroy()
+        {
+            if (ScoreSource is IDisposable disposable)
+                disposable.Dispose();
         }
     }
 }

@@ -34,6 +34,9 @@ namespace AirSketch.App
 
         [JsonProperty("soundEnabled")]
         public bool SoundEnabled { get; set; } = true;
+
+        [JsonProperty("useMlScorer")]
+        public bool UseMlScorer { get; set; } = true;
     }
 
     /// <summary>

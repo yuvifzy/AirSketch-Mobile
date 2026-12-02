@@ -9,6 +9,7 @@ namespace AirSketch.UI.Screens
     {
         [SerializeField] private ScreenManager _manager;
         [SerializeField] private BrutalButton _defaultModeButton;
+        [SerializeField] private BrutalButton _scorerModeButton;
         [SerializeField] private BrutalButton _hapticsToggleButton;
         [SerializeField] private Slider _hapticsIntensitySlider;
         [SerializeField] private TMP_Text _hapticsValueLabel;
@@ -24,10 +25,12 @@ namespace AirSketch.UI.Screens
             TMP_Text hapticsValueLabel,
             BrutalButton soundToggleButton,
             BrutalButton resetProgressButton,
-            BrutalButton backButton)
+            BrutalButton backButton,
+            BrutalButton scorerModeButton)
         {
             _manager = manager;
             _defaultModeButton = defaultModeButton;
+            _scorerModeButton = scorerModeButton;
             _hapticsToggleButton = hapticsToggleButton;
             _hapticsIntensitySlider = hapticsIntensitySlider;
             _hapticsValueLabel = hapticsValueLabel;
@@ -48,6 +51,9 @@ namespace AirSketch.UI.Screens
             if (_defaultModeButton != null)
                 _defaultModeButton.OnClicked += () =>
                     _manager.ShowToast("AR unsupported — default remains 2D");
+
+            if (_scorerModeButton != null)
+                _scorerModeButton.OnClicked += ToggleScorerMode;
 
             if (_hapticsToggleButton != null)
                 _hapticsToggleButton.OnClicked += ToggleHaptics;
@@ -80,6 +86,9 @@ namespace AirSketch.UI.Screens
             if (_defaultModeButton != null)
                 _defaultModeButton.SetText("DEFAULT MODE: 2D (AR UNSUPPORTED)");
 
+            if (_scorerModeButton != null)
+                _scorerModeButton.SetText(s.UseMlScorer ? "SCORER: ML" : "SCORER: EXACT");
+
             if (_hapticsToggleButton != null)
                 _hapticsToggleButton.SetText(s.HapticsEnabled ? "HAPTICS: ON" : "HAPTICS: OFF");
 
@@ -97,6 +106,14 @@ namespace AirSketch.UI.Screens
         {
             UserSettings s = _manager.GameFlow.SaveData.Settings;
             s.HapticsEnabled = !s.HapticsEnabled;
+            Save();
+            Refresh();
+        }
+
+        private void ToggleScorerMode()
+        {
+            UserSettings s = _manager.GameFlow.SaveData.Settings;
+            s.UseMlScorer = !s.UseMlScorer;
             Save();
             Refresh();
         }

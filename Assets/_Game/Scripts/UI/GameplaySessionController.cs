@@ -7,6 +7,7 @@ using AirSketch.Sim.Core;
 using AirSketch.Sim.Scoring;
 using AirSketch.Sim.Simulator;
 using AirSketch.View;
+using Unity.InferenceEngine;
 using UnityEngine;
 
 namespace AirSketch.UI
@@ -27,9 +28,12 @@ namespace AirSketch.UI
         [SerializeField] private SimulationPlayback _playback;
         [SerializeField] private GameplayHudView _hud;
         [SerializeField] private BrutalButton _launchButton;
+        [SerializeField] private ModelAsset _scorerModel;
+        [SerializeField] private TextAsset _scorerNormalization;
 
         private readonly PhysicsConfig _physics = new PhysicsConfig();
         private readonly ScoreConfig _scoreConfig = new ScoreConfig();
+        private IScoreSource _scoreSource;
         private bool _wired;
 
         public void Configure(
@@ -41,7 +45,9 @@ namespace AirSketch.UI
             PathDrawingController drawer,
             SimulationPlayback playback,
             GameplayHudView hud,
-            BrutalButton launchButton)
+            BrutalButton launchButton,
+            ModelAsset scorerModel = null,
+            TextAsset scorerNormalization = null)
         {
             _screenManager = screenManager;
             _worldRoot = worldRoot;
@@ -52,6 +58,8 @@ namespace AirSketch.UI
             _playback = playback;
             _hud = hud;
             _launchButton = launchButton;
+            _scorerModel = scorerModel;
+            _scorerNormalization = scorerNormalization;
         }
 
         private void Start()
@@ -97,6 +105,7 @@ namespace AirSketch.UI
 
         private void BeginPlanningSession()
         {
+            DisposeScoreSource();
             GameFlow flow = _screenManager.GameFlow;
             CityData city = flow.CurrentCity;
             LevelDef def = flow.SelectedLevel;
@@ -119,20 +128,32 @@ namespace AirSketch.UI
                 _pointer);
             _drawer.SetInputEnabled(true);
 
-            var scoreSource = new SimScoreSource(
+            var exactScoreSource = new SimScoreSource(
                 city,
                 flow.ReferenceMetrics,
                 def.BatteryMargin,
                 _physics,
                 flow.CurrentWeather,
                 _scoreConfig);
+            bool useMlScorer = flow.SaveData.Settings != null && flow.SaveData.Settings.UseMlScorer;
+            _scoreSource = useMlScorer
+                ? new ScorerService(
+                    exactScoreSource,
+                    city,
+                    flow.ReferenceMetrics,
+                    def.BatteryMargin,
+                    _physics,
+                    flow.CurrentWeather,
+                    _scorerModel,
+                    _scorerNormalization)
+                : exactScoreSource;
 
             _hud.Bind(
                 city,
                 def.Weather,
                 _drawer,
                 _playback,
-                scoreSource,
+                _scoreSource,
                 flow.LaunchDelays,
                 $"{def.Id}. {def.Name.ToUpperInvariant()}");
         }
@@ -211,6 +232,14 @@ namespace AirSketch.UI
             if (_drawer != null) _drawer.SetInputEnabled(false);
             if (_playback != null) _playback.StopAndClear();
             if (_worldRoot != null) _worldRoot.SetActive(false);
+            DisposeScoreSource();
+        }
+
+        private void DisposeScoreSource()
+        {
+            if (_scoreSource is IDisposable disposable)
+                disposable.Dispose();
+            _scoreSource = null;
         }
 
         private void OnDestroy()
@@ -224,6 +253,7 @@ namespace AirSketch.UI
                 _playback.OnSimEvent -= HandleSimEvent;
                 _playback.OnCompleted -= HandlePlaybackCompleted;
             }
+            DisposeScoreSource();
         }
     }
 }

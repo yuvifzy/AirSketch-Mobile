@@ -87,6 +87,7 @@ namespace AirSketch.View
         public LiveFeedback CurrentFeedback => _feedback;
 
         public event Action OnPathsChanged;
+        public event Action OnPathDrawingCompleted;
 
         public void Initialize(
             CityData city,
@@ -308,7 +309,7 @@ namespace AirSketch.View
                 ValidatePath(SelectedDroneIndex);
                 EvaluateSelectedFeedback();
                 RebuildRibbon(SelectedDroneIndex);
-                OnPathsChanged?.Invoke();
+                OnPathDrawingCompleted?.Invoke();
             }
         }
 

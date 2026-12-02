@@ -7,6 +7,7 @@ using AirSketch.View;
 using TMPro;
 using UnityEditor;
 using UnityEditor.SceneManagement;
+using Unity.InferenceEngine;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
@@ -92,7 +93,19 @@ namespace AirSketch.Editor
             manager.Configure(theme, toast, roots);
 
             var session = canvasGo.AddComponent<GameplaySessionController>();
-            session.Configure(manager, worldGo, cityView, camFitter, pointer, drawer, playback, hud, launchBtn);
+            LoadScorerAssets(out ModelAsset scorerModel, out TextAsset scorerNormalization);
+            session.Configure(
+                manager,
+                worldGo,
+                cityView,
+                camFitter,
+                pointer,
+                drawer,
+                playback,
+                hud,
+                launchBtn,
+                scorerModel,
+                scorerNormalization);
 
             string dir = Path.GetDirectoryName(ScenePath);
             if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
@@ -161,6 +174,20 @@ namespace AirSketch.Editor
             RequireAsset<Sprite>($"{GenerateVisualAssets.OutputDir}/GaugeArc.png");
             RequireAsset<Sprite>($"{GenerateVisualAssets.OutputDir}/GaugeHub.png");
             RequireAsset<Sprite>($"{GenerateVisualAssets.OutputDir}/GaugeNeedle.png");
+        }
+
+        internal static void LoadScorerAssets(out ModelAsset model, out TextAsset normalization)
+        {
+            const string modelPath = "Assets/_Game/ML/scorer.onnx";
+            const string normalizationPath = "Assets/_Game/ML/norm.json";
+
+            AssetDatabase.ImportAsset(modelPath, ImportAssetOptions.ForceUpdate);
+            model = AssetDatabase.LoadAssetAtPath<ModelAsset>(modelPath);
+            normalization = AssetDatabase.LoadAssetAtPath<TextAsset>(normalizationPath);
+            if (model == null || normalization == null)
+                Debug.LogWarning(
+                    "[ScorerService] scorer.onnx or norm.json could not be loaded as ModelAsset/TextAsset. " +
+                    "Gameplay will use the exact Sim scorer.");
         }
 
         internal static ThemeConfig LoadThemeOrThrow()
@@ -319,17 +346,19 @@ namespace AirSketch.Editor
                 new Vector2(0f, 400f), new Vector2(720f, 96f));
             BrutalButton haptics = CreateButton(root.transform, theme, "HAPTICS: ON", theme.Blue, theme.Cream,
                 new Vector2(0f, 250f), new Vector2(720f, 96f));
+            BrutalButton scorerMode = CreateButton(root.transform, theme, "SCORER: ML", theme.Blue, theme.Cream,
+                new Vector2(0f, -80f), new Vector2(720f, 96f));
 
             TMP_Text hapticsVal = CreateText("HapticsValue", root.transform, "Haptics Intensity: 100%", 28f, theme.BodyFont, theme.Ink,
-                new Vector2(0f, 130f), new Vector2(720f, 44f));
-            Slider slider = CreateSlider(root.transform, theme, new Vector2(0f, 65f), new Vector2(680f, 44f));
+                new Vector2(0f, 125f), new Vector2(720f, 44f));
+            Slider slider = CreateSlider(root.transform, theme, new Vector2(0f, 60f), new Vector2(680f, 44f));
 
             BrutalButton sound = CreateButton(root.transform, theme, "SOUND: ON", theme.Blue, theme.Cream,
-                new Vector2(0f, -80f), new Vector2(720f, 96f));
+                new Vector2(0f, -230f), new Vector2(720f, 96f));
             BrutalButton reset = CreateButton(root.transform, theme, "RESET PROGRESS", theme.Red, theme.Cream,
-                new Vector2(0f, -260f), new Vector2(720f, 96f));
+                new Vector2(0f, -380f), new Vector2(720f, 96f));
 
-            screen.Configure(manager, defaultMode, haptics, slider, hapticsVal, sound, reset, back);
+            screen.Configure(manager, defaultMode, haptics, slider, hapticsVal, sound, reset, back, scorerMode);
             return root;
         }
 
@@ -591,6 +620,13 @@ namespace AirSketch.Editor
             gRect.pivot = new Vector2(0f, 0.5f);
             gRect.anchoredPosition = new Vector2(26f, 6f);
 
+            TMP_Text scorerModeLabel = CreateText(
+                "ScorerModeLabel", gaugeCard.transform, "SCORER: ML", 17f, theme.BodyFont, theme.Blue,
+                new Vector2(-30f, 34f), new Vector2(250f, 28f));
+            TMP_Text failureRiskLabel = CreateText(
+                "FailureRiskLabel", gaugeCard.transform, "RISK: --", 17f, theme.BodyFont, theme.Ink,
+                new Vector2(-30f, 2f), new Vector2(250f, 28f));
+
             // Status sticker + icon (right top of GaugeCard)
             var statusSticker = InstantiateUi<Sticker>($"{PrefabDir}/Sticker.prefab", gaugeCard.transform);
             var stRect = statusSticker.GetComponent<RectTransform>();
@@ -792,7 +828,8 @@ namespace AirSketch.Editor
                 null, batteryRoots, chips, delayPanel, delaySlider, delayLabel,
                 undoBtn, clearBtn, launchBtn, s1x, s2x, skipBtn,
                 backBtn, levelName, statusSticker, statusIcon, okSprite, warnSprite,
-                batteryRows, planningGroup, playbackGroup, viewResultsBtn);
+                batteryRows, planningGroup, playbackGroup, viewResultsBtn,
+                scorerModeLabel, failureRiskLabel);
 
             return root;
         }

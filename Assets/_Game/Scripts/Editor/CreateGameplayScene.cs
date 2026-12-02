@@ -3,6 +3,7 @@ using AirSketch.UI;
 using AirSketch.View;
 using UnityEditor;
 using UnityEditor.SceneManagement;
+using Unity.InferenceEngine;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
@@ -59,6 +60,8 @@ namespace AirSketch.Editor
             rootGo.AddComponent<PathDrawingController>();
             rootGo.AddComponent<SimulationPlayback>();
             var bootstrap = rootGo.AddComponent<GameplayBootstrap>();
+            CreateMainScene.LoadScorerAssets(out ModelAsset scorerModel, out TextAsset scorerNormalization);
+            bootstrap.ConfigureScorerAssets(scorerModel, scorerNormalization);
 
             // 5. Gameplay HUD Canvas
             theme = CreateMainScene.LoadThemeOrThrow();

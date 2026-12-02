@@ -45,6 +45,8 @@ namespace AirSketch.UI
         [SerializeField] private BrutalButton _speed2xButton;
         [SerializeField] private BrutalButton _skipButton;
         [SerializeField] private BrutalButton _viewResultsButton;
+        [SerializeField] private TMP_Text _scorerModeLabel;
+        [SerializeField] private TMP_Text _failureRiskLabel;
 
         private PathDrawingController _drawer;
         private SimulationPlayback _playback;
@@ -81,7 +83,9 @@ namespace AirSketch.UI
             SegmentedBatteryRow[] batteryRows = null,
             GameObject planningDockGroup = null,
             GameObject playbackSegmentedGroup = null,
-            BrutalButton viewResultsButton = null)
+            BrutalButton viewResultsButton = null,
+            TMP_Text scorerModeLabel = null,
+            TMP_Text failureRiskLabel = null)
         {
             _theme = theme;
             _mapViewport = mapViewport;
@@ -110,6 +114,8 @@ namespace AirSketch.UI
             _planningDockGroup = planningDockGroup;
             _playbackSegmentedGroup = playbackSegmentedGroup;
             _viewResultsButton = viewResultsButton;
+            _scorerModeLabel = scorerModeLabel;
+            _failureRiskLabel = failureRiskLabel;
         }
 
         public void Bind(
@@ -122,6 +128,7 @@ namespace AirSketch.UI
             string levelTitle = null)
         {
             if (_drawer != null) _drawer.OnPathsChanged -= RefreshPlanningState;
+            if (_drawer != null) _drawer.OnPathDrawingCompleted -= RefreshFinalScore;
             if (_playback != null) _playback.OnCompleted -= OnPlaybackCompleted;
 
             _drawer = drawer;
@@ -167,6 +174,7 @@ namespace AirSketch.UI
 
             WireButtonsOnce();
             _drawer.OnPathsChanged += RefreshPlanningState;
+            _drawer.OnPathDrawingCompleted += RefreshFinalScore;
             _playback.OnCompleted += OnPlaybackCompleted;
 
             RefreshPlanningState();
@@ -286,6 +294,16 @@ namespace AirSketch.UI
 
         private void RefreshPlanningState()
         {
+            RefreshPlanningState(forceInference: false);
+        }
+
+        private void RefreshFinalScore()
+        {
+            RefreshPlanningState(forceInference: true);
+        }
+
+        private void RefreshPlanningState(bool forceInference)
+        {
             if (_drawer == null) return;
 
             if (_launchButton != null)
@@ -312,10 +330,26 @@ namespace AirSketch.UI
 
             if (_gauge != null && _scoreSource != null)
             {
-                if (_scoreSource.TryEstimateScore(_drawer.GetPaths(), _launchDelays, out float eff, out _))
+                if (_scoreSource.TryEstimateScore(
+                        _drawer.GetPaths(),
+                        _launchDelays,
+                        out float eff,
+                        out float failRisk,
+                        forceInference))
+                {
                     _gauge.SetEfficiency(eff);
+                    if (_failureRiskLabel != null)
+                        _failureRiskLabel.SetText("RISK: {0:0}%", Mathf.Clamp01(failRisk) * 100f);
+                }
                 else
+                {
                     _gauge.SetEfficiency(0f);
+                    if (_failureRiskLabel != null)
+                        _failureRiskLabel.SetText("RISK: --");
+                }
+
+                if (_scorerModeLabel != null)
+                    _scorerModeLabel.SetText(_scoreSource.IsMachineLearning ? "SCORER: ML" : "SCORER: EXACT");
             }
 
             RefreshDelaySlider();
@@ -409,6 +443,7 @@ namespace AirSketch.UI
         private void OnDestroy()
         {
             if (_drawer != null) _drawer.OnPathsChanged -= RefreshPlanningState;
+            if (_drawer != null) _drawer.OnPathDrawingCompleted -= RefreshFinalScore;
             if (_playback != null) _playback.OnCompleted -= OnPlaybackCompleted;
         }
     }
