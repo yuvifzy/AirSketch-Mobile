@@ -1,4 +1,5 @@
 using AirSketch.App;
+using AirSketch.Platform;
 using AirSketch.Sim.City;
 using AirSketch.Sim.Scoring;
 using AirSketch.View;
@@ -24,6 +25,7 @@ namespace AirSketch.UI.Screens
         [SerializeField] private TMP_Text _arNoteLabel;
         [SerializeField] private BrutalButton _startButton;
         [SerializeField] private BrutalButton _backButton;
+        [SerializeField] private ARBootstrap _arBootstrap;
 
         private CityMapSnapshotRenderer _snapshotRenderer;
         private float _lastStartClickTime = -10f;
@@ -38,7 +40,8 @@ namespace AirSketch.UI.Screens
             BrutalButton modeArButton,
             TMP_Text arNoteLabel,
             BrutalButton startButton,
-            BrutalButton backButton)
+            BrutalButton backButton,
+            ARBootstrap arBootstrap)
         {
             _manager = manager;
             _titleLabel = titleLabel;
@@ -50,6 +53,7 @@ namespace AirSketch.UI.Screens
             _arNoteLabel = arNoteLabel;
             _startButton = startButton;
             _backButton = backButton;
+            _arBootstrap = arBootstrap;
         }
 
         private void OnEnable()
@@ -58,6 +62,7 @@ namespace AirSketch.UI.Screens
             if (_modeArButton != null) _modeArButton.OnClicked += OnArClicked;
             if (_mode2DButton != null) _mode2DButton.OnClicked += On2DClicked;
             if (_startButton != null) _startButton.OnClicked += OnStartClicked;
+            if (_arBootstrap != null) _arBootstrap.AvailabilityChanged += Refresh;
             Refresh();
         }
 
@@ -67,6 +72,7 @@ namespace AirSketch.UI.Screens
             if (_modeArButton != null) _modeArButton.OnClicked -= OnArClicked;
             if (_mode2DButton != null) _mode2DButton.OnClicked -= On2DClicked;
             if (_startButton != null) _startButton.OnClicked -= OnStartClicked;
+            if (_arBootstrap != null) _arBootstrap.AvailabilityChanged -= Refresh;
         }
 
         public void Refresh()
@@ -84,11 +90,28 @@ namespace AirSketch.UI.Screens
             if (_batterySticker != null)
                 _batterySticker.SetText($"BATTERY: {def.BatteryMargin:0.0}x");
 
+            bool arAvailable = _arBootstrap != null && _arBootstrap.IsArAvailable;
+            bool useArMode = _manager.GameFlow.UseArMode;
             if (_arNoteLabel != null)
-                _arNoteLabel.text = "AR mode unavailable (unsupported on this device) — using 2D mode.";
+            {
+                _arNoteLabel.text = _arBootstrap != null
+                    ? _arBootstrap.AvailabilityMessage
+                    : "AR is not configured. Choose 2D mode.";
+                if (arAvailable && useArMode)
+                    _arNoteLabel.text = "AR selected. Camera access will be requested when you start.";
+                _arNoteLabel.color = arAvailable ? _manager.Theme.Ink : _manager.Theme.Red;
+            }
 
+            if (_mode2DButton != null)
+            {
+                _mode2DButton.SetInteractable(_manager.GameFlow.State == GameState.Briefing);
+                _mode2DButton.SetText(useArMode ? "2D MODE" : "2D MODE [SELECTED]");
+            }
             if (_modeArButton != null)
-                _modeArButton.SetInteractable(false);
+            {
+                _modeArButton.SetInteractable(arAvailable && _manager.GameFlow.State == GameState.Briefing);
+                _modeArButton.SetText(useArMode ? "AR MODE [SELECTED]" : "AR MODE");
+            }
 
             if (_startButton != null)
                 _startButton.SetInteractable(_manager.GameFlow.State == GameState.Briefing);
@@ -111,11 +134,21 @@ namespace AirSketch.UI.Screens
 
         private void OnArClicked()
         {
-            _manager.ShowToast("AR is unsupported on this device.");
+            if (_arBootstrap == null || !_arBootstrap.IsArAvailable)
+            {
+                _manager.ShowToast(
+                    _arBootstrap != null ? _arBootstrap.AvailabilityMessage : "AR is not configured.");
+                return;
+            }
+
+            _manager.GameFlow.SetArMode(true);
+            Refresh();
         }
 
         private void On2DClicked()
         {
+            _manager.GameFlow.SetArMode(false);
+            Refresh();
             _manager.ShowToast("2D Top-Down mode selected.");
         }
 
@@ -129,8 +162,57 @@ namespace AirSketch.UI.Screens
             _lastStartClickTime = now;
 
             if (_startButton != null) _startButton.SetInteractable(false);
+            if (_manager.GameFlow.UseArMode)
+            {
+                if (_arBootstrap == null)
+                {
+                    HandleArStartCompleted(false, "AR is not configured. Continuing in 2D.");
+                    return;
+                }
+
+                _arBootstrap.BeginSession(HandleArStartCompleted);
+                return;
+            }
+
+            StartPlanning();
+        }
+
+        private void HandleArStartCompleted(bool started, string message)
+        {
+            if (_manager == null || _manager.GameFlow == null ||
+                _manager.GameFlow.State != GameState.Briefing)
+            {
+                if (started && _arBootstrap != null)
+                    _arBootstrap.StopSession();
+                return;
+            }
+
+            if (!started)
+            {
+                _manager.GameFlow.SetArMode(false);
+                if (_arNoteLabel != null)
+                {
+                    _arNoteLabel.text = message;
+                    _arNoteLabel.color = _manager.Theme.Red;
+                }
+            }
+            else
+            {
+                _manager.GameFlow.BeginARPlacement();
+                _manager.ShowToast("Scan a flat surface to place the city.", _manager.Theme.Green);
+                return;
+            }
+
+            StartPlanning();
+        }
+
+        private void StartPlanning()
+        {
+            bool useArMode = _manager.GameFlow.UseArMode;
             _manager.GameFlow.StartPlanning();
-            _manager.ShowToast($"Planning {_manager.GameFlow.SelectedLevel.Name} (2D)", _manager.Theme.Green);
+            _manager.ShowToast(
+                $"Planning {_manager.GameFlow.SelectedLevel.Name} ({(useArMode ? "AR" : "2D")})",
+                _manager.Theme.Green);
         }
 
         private void OnDestroy()

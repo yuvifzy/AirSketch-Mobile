@@ -12,6 +12,7 @@ namespace AirSketch.App
     {
         Menu,
         Briefing,
+        ARPlacement,
         Planning,
         Simulating,
         Results,
@@ -19,7 +20,7 @@ namespace AirSketch.App
     }
 
     /// <summary>
-    /// Pure C# game flow state machine (Menu -> Briefing -> Planning -> Simulating -> Results -> Compare)
+    /// Pure C# game flow state machine (Menu -> Briefing -> optional ARPlacement -> Planning -> Simulating -> Results -> Compare)
     /// wired to <see cref="LevelLoader"/>, <see cref="CityGenerator"/>, <see cref="Simulator"/>,
     /// <see cref="CostFunction"/>, <see cref="HintEngine"/>, and <see cref="SaveService"/>.
     /// </summary>
@@ -71,24 +72,34 @@ namespace AirSketch.App
             TransitionTo(GameState.Briefing);
         }
 
-        public void StartPlanning()
+        public void SetArMode(bool useArMode)
+        {
+            if (State != GameState.Briefing && State != GameState.ARPlacement)
+                throw new InvalidOperationException($"Cannot change mode from state {State}.");
+            UseArMode = useArMode;
+        }
+
+        public void BeginARPlacement()
         {
             if (State != GameState.Briefing)
+                throw new InvalidOperationException($"Cannot begin AR placement from state {State}.");
+            if (!UseArMode)
+                throw new InvalidOperationException("AR mode must be selected before placement.");
+
+            PreparePlanningData();
+            TransitionTo(GameState.ARPlacement);
+        }
+
+        public void StartPlanning()
+        {
+            if (State == GameState.Briefing)
+            {
+                if (UseArMode)
+                    throw new InvalidOperationException("AR mode requires placement before planning.");
+                PreparePlanningData();
+            }
+            else if (State != GameState.ARPlacement)
                 throw new InvalidOperationException($"Cannot start planning from state {State}.");
-            if (SelectedLevel == null)
-                throw new InvalidOperationException("No level selected.");
-
-            GenParams genParams = LevelLoader.ToGenParams(SelectedLevel);
-            CurrentWeather = PhysicsConfig.GetPreset(
-                string.IsNullOrEmpty(SelectedLevel.Weather) ? "clear" : SelectedLevel.Weather);
-
-            CurrentCity = CityGenerator.Generate(genParams, SelectedLevel.Seed, _physics);
-            ReferenceMetrics = ReferenceMetrics.Compute(
-                CurrentCity, _physics, CurrentWeather, genParams.SafetyMargin);
-
-            DrawnPaths = null;
-            LaunchDelays = new float[CurrentCity.Drones.Count];
-            LastScore = null;
             TransitionTo(GameState.Planning);
         }
 
@@ -203,6 +214,24 @@ namespace AirSketch.App
 #else
             OnStateChanged?.Invoke(prev, next);
 #endif
+        }
+
+        private void PreparePlanningData()
+        {
+            if (SelectedLevel == null)
+                throw new InvalidOperationException("No level selected.");
+
+            GenParams genParams = LevelLoader.ToGenParams(SelectedLevel);
+            CurrentWeather = PhysicsConfig.GetPreset(
+                string.IsNullOrEmpty(SelectedLevel.Weather) ? "clear" : SelectedLevel.Weather);
+
+            CurrentCity = CityGenerator.Generate(genParams, SelectedLevel.Seed, _physics);
+            ReferenceMetrics = ReferenceMetrics.Compute(
+                CurrentCity, _physics, CurrentWeather, genParams.SafetyMargin);
+
+            DrawnPaths = null;
+            LaunchDelays = new float[CurrentCity.Drones.Count];
+            LastScore = null;
         }
     }
 }

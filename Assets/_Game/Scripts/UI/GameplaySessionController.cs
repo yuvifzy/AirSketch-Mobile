@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using AirSketch.App;
+using AirSketch.Platform;
 using AirSketch.Sim.City;
 using AirSketch.Sim.Core;
 using AirSketch.Sim.Scoring;
@@ -24,17 +25,21 @@ namespace AirSketch.UI
         [SerializeField] private CityView _cityView;
         [SerializeField] private TopDownCameraFitter _cameraFitter;
         [SerializeField] private Map2DPointer _pointer;
+        [SerializeField] private ARPointerToMap _arPointer;
         [SerializeField] private PathDrawingController _drawer;
         [SerializeField] private SimulationPlayback _playback;
         [SerializeField] private GameplayHudView _hud;
         [SerializeField] private BrutalButton _launchButton;
         [SerializeField] private ModelAsset _scorerModel;
         [SerializeField] private TextAsset _scorerNormalization;
+        [SerializeField] private ARBootstrap _arBootstrap;
+        [SerializeField] private ARPlacementController _arPlacement;
 
         private readonly PhysicsConfig _physics = new PhysicsConfig();
         private readonly ScoreConfig _scoreConfig = new ScoreConfig();
         private IScoreSource _scoreSource;
         private bool _wired;
+        private bool _arPlacementPrepared;
 
         public void Configure(
             ScreenManager screenManager,
@@ -47,7 +52,10 @@ namespace AirSketch.UI
             GameplayHudView hud,
             BrutalButton launchButton,
             ModelAsset scorerModel = null,
-            TextAsset scorerNormalization = null)
+            TextAsset scorerNormalization = null,
+            ARPointerToMap arPointer = null,
+            ARBootstrap arBootstrap = null,
+            ARPlacementController arPlacement = null)
         {
             _screenManager = screenManager;
             _worldRoot = worldRoot;
@@ -60,6 +68,9 @@ namespace AirSketch.UI
             _launchButton = launchButton;
             _scorerModel = scorerModel;
             _scorerNormalization = scorerNormalization;
+            _arPointer = arPointer;
+            _arBootstrap = arBootstrap;
+            _arPlacement = arPlacement;
         }
 
         private void Start()
@@ -85,9 +96,18 @@ namespace AirSketch.UI
 
         private void HandleGameStateChanged(GameState prev, GameState next)
         {
-            if (next == GameState.Planning)
+            if (next == GameState.ARPlacement)
             {
-                BeginPlanningSession();
+                BeginPlanningSession(arPlacement: true);
+            }
+            else if (next == GameState.Planning && _arPlacementPrepared)
+            {
+                _arPlacementPrepared = false;
+                _drawer.SetInputEnabled(true);
+            }
+            else if (next == GameState.Planning)
+            {
+                BeginPlanningSession(arPlacement: false);
             }
             else if (next == GameState.Simulating)
             {
@@ -103,7 +123,7 @@ namespace AirSketch.UI
             }
         }
 
-        private void BeginPlanningSession()
+        private void BeginPlanningSession(bool arPlacement)
         {
             DisposeScoreSource();
             GameFlow flow = _screenManager.GameFlow;
@@ -116,17 +136,24 @@ namespace AirSketch.UI
 
             _cityView.Build(city, flow.CurrentWeather.WindStrength);
             _screenManager.Show(ScreenId.Gameplay);
-            _cameraFitter.Fit(city.MapSize, _hud.MapViewport);
-            _pointer.Initialize(Camera.main, _cityView.transform);
+            IPointerToMap pointerToMap;
+            if (arPlacement)
+            {
+                if (_arPointer == null)
+                    throw new InvalidOperationException("The AR map pointer is not configured in Main.unity.");
+                pointerToMap = _arPointer;
+                _arPointer.Initialize(Camera.main, _worldRoot.transform);
+            }
+            else
+            {
+                _worldRoot.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+                _worldRoot.transform.localScale = Vector3.one;
+                _cameraFitter.Fit(city.MapSize, _hud.MapViewport);
+                _pointer.Initialize(Camera.main, _cityView.transform);
+                pointerToMap = _pointer;
+            }
 
-            _drawer.Initialize(
-                city,
-                flow.ReferenceMetrics,
-                def.BatteryMargin,
-                _physics,
-                flow.CurrentWeather,
-                _pointer);
-            _drawer.SetInputEnabled(true);
+            InitializePathDrawing(city, def, flow, pointerToMap, !arPlacement);
 
             var exactScoreSource = new SimScoreSource(
                 city,
@@ -156,6 +183,62 @@ namespace AirSketch.UI
                 _scoreSource,
                 flow.LaunchDelays,
                 $"{def.Id}. {def.Name.ToUpperInvariant()}");
+
+            if (arPlacement)
+            {
+                if (_arPlacement == null)
+                    throw new InvalidOperationException("AR placement is not configured in Main.unity.");
+                _arPlacementPrepared = true;
+                _arPlacement.BeginPlacement(
+                    city,
+                    () =>
+                    {
+                        if (flow.State == GameState.ARPlacement)
+                            flow.StartPlanning();
+                    },
+                    SwitchPlanningTo2D);
+            }
+        }
+
+        private void InitializePathDrawing(
+            CityData city,
+            LevelDef def,
+            GameFlow flow,
+            IPointerToMap pointerToMap,
+            bool inputEnabled)
+        {
+            if (pointerToMap == null)
+                throw new InvalidOperationException("The selected map pointer is not configured.");
+
+            _drawer.Initialize(
+                city,
+                flow.ReferenceMetrics,
+                def.BatteryMargin,
+                _physics,
+                flow.CurrentWeather,
+                pointerToMap);
+            _drawer.SetInputEnabled(inputEnabled);
+        }
+
+        private void SwitchPlanningTo2D()
+        {
+            GameFlow flow = _screenManager.GameFlow;
+            if (flow.State != GameState.ARPlacement)
+                return;
+
+            flow.SetArMode(false);
+            _worldRoot.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+            _worldRoot.transform.localScale = Vector3.one;
+            _cameraFitter.Fit(flow.CurrentCity.MapSize, _hud.MapViewport);
+            _pointer.Initialize(Camera.main, _cityView.transform);
+            InitializePathDrawing(
+                flow.CurrentCity,
+                flow.SelectedLevel,
+                flow,
+                _pointer,
+                inputEnabled: false);
+            flow.StartPlanning();
+            _screenManager.ShowToast("AR unavailable. Continuing in 2D.", _screenManager.Theme.Amber);
         }
 
         private void HandleLaunchClicked()
@@ -229,6 +312,9 @@ namespace AirSketch.UI
 
         private void TeardownWorld()
         {
+            _arPlacementPrepared = false;
+            if (_arPlacement != null) _arPlacement.CancelPlacement();
+            if (_arBootstrap != null) _arBootstrap.StopSession();
             if (_drawer != null) _drawer.SetInputEnabled(false);
             if (_playback != null) _playback.StopAndClear();
             if (_worldRoot != null) _worldRoot.SetActive(false);
@@ -253,6 +339,8 @@ namespace AirSketch.UI
                 _playback.OnSimEvent -= HandleSimEvent;
                 _playback.OnCompleted -= HandlePlaybackCompleted;
             }
+            if (_arBootstrap != null)
+                _arBootstrap.StopSession();
             DisposeScoreSource();
         }
     }

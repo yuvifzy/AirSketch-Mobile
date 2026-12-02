@@ -194,6 +194,28 @@ namespace AirSketch.Tests.EditMode
         }
 
         [Test]
+        public void GameFlow_ArPlacement_PreparesCityBeforeEnteringPlanning()
+        {
+            var flow = new GameFlow(new SaveService(_tempDir));
+            flow.SelectLevel(1, useArMode: true);
+
+            Assert.Throws<InvalidOperationException>(() => flow.StartPlanning());
+            Assert.That(flow.State, Is.EqualTo(GameState.Briefing));
+
+            flow.BeginARPlacement();
+
+            Assert.That(flow.State, Is.EqualTo(GameState.ARPlacement));
+            Assert.That(flow.UseArMode, Is.True);
+            Assert.That(flow.CurrentCity, Is.Not.Null);
+            Assert.That(flow.ReferenceMetrics, Is.Not.Null);
+
+            flow.StartPlanning();
+
+            Assert.That(flow.State, Is.EqualTo(GameState.Planning));
+            Assert.That(flow.CurrentCity, Is.Not.Null);
+        }
+
+        [Test]
         public void GameFlow_RetryAndNextLevel_WorkCleanlyWithoutStaleState()
         {
             var svc = new SaveService(_tempDir);
