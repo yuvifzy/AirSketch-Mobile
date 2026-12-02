@@ -4,6 +4,7 @@
   "references": [
     "AirSketch.Sim",
     "AirSketch.App",
+    "Unity.InferenceEngine",
     "Unity.InputSystem"
   ],
   "includePlatforms": [],

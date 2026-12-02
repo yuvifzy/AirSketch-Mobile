@@ -25,6 +25,8 @@ namespace AirSketch.View
         private readonly SimResult[] _simResults;
         private readonly DroneReferenceMetrics[] _refArray;
 
+        public bool IsMachineLearning => false;
+
         public SimScoreSource(
             CityData city,
             ReferenceMetrics refs,
@@ -52,7 +54,8 @@ namespace AirSketch.View
             IReadOnlyList<IReadOnlyList<Vec2>> paths,
             float[] launchDelays,
             out float efficiency,
-            out float failRisk)
+            out float failRisk,
+            bool forceInference = false)
         {
             efficiency = 0f;
             failRisk = 0f;
