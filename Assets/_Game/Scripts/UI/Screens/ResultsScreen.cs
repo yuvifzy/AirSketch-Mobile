@@ -1,3 +1,4 @@
+using System;
 using AirSketch.App;
 using AirSketch.Sim.Scoring;
 using AirSketch.View;
@@ -106,7 +107,18 @@ namespace AirSketch.UI.Screens
 
         private void OnEnable()
         {
-            Refresh();
+            try
+            {
+                Refresh();
+            }
+            catch (Exception exception)
+            {
+                Debug.LogException(exception);
+            }
+            finally
+            {
+                Debug.Log("[Results] OnEnable done");
+            }
         }
 
         public void Refresh(bool isNewBest = false)
@@ -117,59 +129,107 @@ namespace AirSketch.UI.Screens
 
             ThemeConfig theme = _manager.Theme;
 
-            _targetEfficiency = Mathf.Clamp(score.Efficiency, 0f, 100f);
-            _effTween.Start(0.45f, TweenTimer.EaseOutCubic);
-            if (_efficiencyLabel != null)
-                _efficiencyLabel.SetText("{0:0.0}%", 0f);
-
-            if (_miniMapImage != null && _manager.GameFlow.CurrentCity != null)
+            try
             {
-                if (_snapshotRenderer == null) _snapshotRenderer = new CityMapSnapshotRenderer();
-                _miniMapImage.texture = _snapshotRenderer.Render(
-                    _manager.GameFlow.CurrentCity,
-                    384,
-                    _manager.GameFlow.CurrentWeather.WindStrength,
-                    _manager.GameFlow.DrawnPaths);
+                _targetEfficiency = Mathf.Clamp(score.Efficiency, 0f, 100f);
+                _effTween.Start(0.45f, TweenTimer.EaseOutCubic);
+                if (_efficiencyLabel != null)
+                    _efficiencyLabel.SetText("{0:0.0}%", 0f);
+            }
+            catch (Exception exception)
+            {
+                LogRefreshFailure("efficiency readout", exception);
             }
 
-            if (_newBestSticker != null)
+            try
             {
-                bool showBest = isNewBest || (!score.AnyFailure && IsBestForLevel(score));
-                _newBestSticker.gameObject.SetActive(showBest);
-            }
-
-            _earnedStars = score.Stars;
-            EnsureSparkles();
-            for (int i = 0; i < 3; i++)
-            {
-                _starLit[i] = false;
-                _starDelays[i] = 0.14f * i;
-                if (_starRects != null && i < _starRects.Length && _starRects[i] != null)
-                    _starRects[i].localScale = i < _earnedStars ? Vector3.zero : Vector3.one * 0.85f;
-                if (_starImages != null && i < _starImages.Length && _starImages[i] != null && theme != null)
+                if (_miniMapImage != null && _manager.GameFlow.CurrentCity != null)
                 {
-                    if (_starEmptySprite != null) _starImages[i].sprite = _starEmptySprite;
-                    _starImages[i].color = Color.white;
+                    if (_snapshotRenderer == null) _snapshotRenderer = new CityMapSnapshotRenderer();
+                    _miniMapImage.texture = _snapshotRenderer.Render(
+                        _manager.GameFlow.CurrentCity,
+                        384,
+                        _manager.GameFlow.CurrentWeather.WindStrength,
+                        _manager.GameFlow.DrawnPaths);
                 }
-                if (_sparkleImages != null && _sparkleImages[i] != null)
-                    _sparkleImages[i].gameObject.SetActive(false);
             }
-
-            ScoreBreakdown b = score.Breakdown;
-            SetBar(0, b.LengthPercent, "LENGTH", 40);
-            SetBar(1, b.TimePercent, "TIME", 20);
-            SetBar(2, b.TurnsPercent, "TURNS", 15);
-            SetBar(3, b.EnergyPercent, "ENERGY", 25);
-            SetBar(4, b.SafetyPercent, "SAFETY", 0);
-
-            if (_hintLabel != null)
-                _hintLabel.text = HintTextTable.Format(_manager.GameFlow.LastHint);
-
-            if (_nextButton != null && _manager.GameFlow.SelectedLevel != null)
+            catch (Exception exception)
             {
-                int nextId = _manager.GameFlow.SelectedLevel.Id + 1;
-                _nextButton.SetInteractable(_manager.GameFlow.SaveData.IsLevelUnlocked(nextId));
+                LogRefreshFailure("minimap snapshot", exception);
             }
+
+            try
+            {
+                if (_newBestSticker != null)
+                {
+                    bool showBest = isNewBest || (!score.AnyFailure && IsBestForLevel(score));
+                    _newBestSticker.gameObject.SetActive(showBest);
+                }
+
+                _earnedStars = score.Stars;
+                EnsureSparkles();
+                for (int i = 0; i < 3; i++)
+                {
+                    _starLit[i] = false;
+                    _starDelays[i] = 0.14f * i;
+                    if (_starRects != null && i < _starRects.Length && _starRects[i] != null)
+                        _starRects[i].localScale = i < _earnedStars ? Vector3.zero : Vector3.one * 0.85f;
+                    if (_starImages != null && i < _starImages.Length && _starImages[i] != null && theme != null)
+                    {
+                        if (_starEmptySprite != null) _starImages[i].sprite = _starEmptySprite;
+                        _starImages[i].color = Color.white;
+                    }
+                    if (_sparkleImages != null && _sparkleImages[i] != null)
+                        _sparkleImages[i].gameObject.SetActive(false);
+                }
+            }
+            catch (Exception exception)
+            {
+                LogRefreshFailure("stars", exception);
+            }
+
+            try
+            {
+                ScoreBreakdown b = score.Breakdown;
+                SetBar(0, b.LengthPercent, "LENGTH", 40);
+                SetBar(1, b.TimePercent, "TIME", 20);
+                SetBar(2, b.TurnsPercent, "TURNS", 15);
+                SetBar(3, b.EnergyPercent, "ENERGY", 25);
+                SetBar(4, b.SafetyPercent, "SAFETY", 0);
+            }
+            catch (Exception exception)
+            {
+                LogRefreshFailure("breakdown bars", exception);
+            }
+
+            try
+            {
+                if (_hintLabel != null)
+                    _hintLabel.text = HintTextTable.Format(_manager.GameFlow.LastHint);
+            }
+            catch (Exception exception)
+            {
+                LogRefreshFailure("hint text", exception);
+            }
+
+            try
+            {
+                if (_nextButton != null && _manager.GameFlow.SelectedLevel != null)
+                {
+                    int nextId = _manager.GameFlow.SelectedLevel.Id + 1;
+                    _nextButton.SetInteractable(_manager.GameFlow.SaveData.IsLevelUnlocked(nextId));
+                }
+            }
+            catch (Exception exception)
+            {
+                LogRefreshFailure("next button", exception);
+            }
+        }
+
+        private void LogRefreshFailure(string section, Exception exception)
+        {
+            Debug.LogError($"[Results] {section} failed.");
+            Debug.LogException(exception);
         }
 
         private bool IsBestForLevel(ScoreResult score)
