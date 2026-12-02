@@ -3,7 +3,10 @@
   "rootNamespace": "AirSketch.Platform",
   "references": [
     "AirSketch.Sim",
-    "AirSketch.App"
+    "AirSketch.App",
+    "Unity.XR.ARFoundation",
+    "Unity.XR.ARSubsystems",
+    "Unity.XR.ARCore"
   ],
   "includePlatforms": [],
   "excludePlatforms": [],
