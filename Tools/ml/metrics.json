@@ -1,0 +1,19 @@
+{
+  "seed": 42,
+  "split": {
+    "train": 16000,
+    "validation": 2000,
+    "test": 2000
+  },
+  "epochsTrained": 140,
+  "bestEpoch": 120,
+  "bestValidationLoss": 0.01104626152664423,
+  "onnxOpset": 15,
+  "onnxMaxAbsDiff": 3.4332275390625e-05,
+  "test": {
+    "efficiency_mae": 2.1499595642089844,
+    "efficiency_r2": 0.9853848792303493,
+    "failure_accuracy": 0.9975,
+    "failure_auc": 0.9999708211450825
+  }
+}

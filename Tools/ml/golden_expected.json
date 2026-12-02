@@ -1,0 +1,195 @@
+{
+  "seed": 42,
+  "featureNames": [
+    "n_L",
+    "n_N",
+    "n_T",
+    "n_E",
+    "closest_hazard_dist",
+    "predicted_near_misses",
+    "congestion_index",
+    "wind_alignment"
+  ],
+  "vectors": [
+    {
+      "levelId": 1,
+      "category": "perturbed_light",
+      "features": [
+        1.0,
+        1.0,
+        1.0,
+        0.5,
+        4.412737,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "expected": {
+        "efficiency": 99.49393463134766,
+        "failRisk": 0.0
+      }
+    },
+    {
+      "levelId": 1,
+      "category": "perturbed_heavy",
+      "features": [
+        1.0,
+        1.0,
+        1.0,
+        0.5,
+        4.412737,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "expected": {
+        "efficiency": 99.49393463134766,
+        "failRisk": 0.0
+      }
+    },
+    {
+      "levelId": 1,
+      "category": "random_waypoints",
+      "features": [
+        1.0170509,
+        2.0,
+        1.0493993,
+        0.5177056,
+        4.7206206,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "expected": {
+        "efficiency": 80.66045379638672,
+        "failRisk": 0.0
+      }
+    },
+    {
+      "levelId": 1,
+      "category": "bad_route",
+      "features": [
+        1.5751134,
+        2.0,
+        1.6074618,
+        0.81567764,
+        0.0,
+        3.0,
+        0.0,
+        0.0
+      ],
+      "expected": {
+        "efficiency": 0.8283043503761292,
+        "failRisk": 0.9999746084213257
+      }
+    },
+    {
+      "levelId": 2,
+      "category": "perturbed_light",
+      "features": [
+        1.0189009,
+        1.0,
+        1.0184213,
+        0.5685702,
+        1.4072545,
+        0.0,
+        0.0,
+        0.22299081
+      ],
+      "expected": {
+        "efficiency": 99.94654083251953,
+        "failRisk": 3.200695206762421e-23
+      }
+    },
+    {
+      "levelId": 2,
+      "category": "perturbed_heavy",
+      "features": [
+        0.9860977,
+        1.0,
+        0.98645043,
+        0.54669166,
+        0.0912323,
+        2.0,
+        0.0,
+        0.23040876
+      ],
+      "expected": {
+        "efficiency": 0.39191827178001404,
+        "failRisk": 0.9999964237213135
+      }
+    },
+    {
+      "levelId": 2,
+      "category": "random_waypoints",
+      "features": [
+        2.5944605,
+        2.0,
+        2.6047502,
+        1.483898,
+        0.0,
+        4.0,
+        0.0,
+        0.087573335
+      ],
+      "expected": {
+        "efficiency": 0.011024598963558674,
+        "failRisk": 1.0
+      }
+    },
+    {
+      "levelId": 2,
+      "category": "bad_route",
+      "features": [
+        1.9701605,
+        1.0,
+        1.945545,
+        1.1150793,
+        0.0,
+        5.0,
+        0.0,
+        0.115323365
+      ],
+      "expected": {
+        "efficiency": 0.18533441424369812,
+        "failRisk": 0.999997615814209
+      }
+    },
+    {
+      "levelId": 3,
+      "category": "perturbed_light",
+      "features": [
+        1.0,
+        1.0,
+        1.0,
+        0.6060606,
+        1.5336235,
+        0.0,
+        0.0,
+        -0.636645
+      ],
+      "expected": {
+        "efficiency": 98.89051818847656,
+        "failRisk": 9.843074190950977e-26
+      }
+    },
+    {
+      "levelId": 3,
+      "category": "perturbed_heavy",
+      "features": [
+        1.0,
+        1.0,
+        1.0,
+        0.6060606,
+        1.5336235,
+        0.0,
+        0.0,
+        -0.636645
+      ],
+      "expected": {
+        "efficiency": 98.89051818847656,
+        "failRisk": 9.843074190950977e-26
+      }
+    }
+  ]
+}
