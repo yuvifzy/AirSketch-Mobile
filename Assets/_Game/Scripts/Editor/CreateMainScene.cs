@@ -252,7 +252,7 @@ namespace AirSketch.Editor
         private static GameObject BuildSplash(Transform parent, ThemeConfig theme, ScreenManager manager)
         {
             GameObject root = CreateScreenRoot("SplashScreen", parent, theme.Cream);
-            var splash = root.AddComponent<SplashScreen>();
+            var splash = root.AddComponent<AirSketch.UI.Screens.SplashScreen>();
             splash.Configure(manager);
 
             CreateText("Title", root.transform, "AIR SKETCH", 88f, theme.HeadingFont, theme.Ink,
