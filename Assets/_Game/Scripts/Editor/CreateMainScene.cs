@@ -1,18 +1,29 @@
 using System;
 using System.IO;
 using AirSketch.App;
+using AirSketch.Platform;
 using AirSketch.UI;
 using AirSketch.UI.Screens;
 using AirSketch.View;
 using TMPro;
 using UnityEditor;
+using UnityEditor.Build;
+using UnityEditor.Build.Profile;
 using UnityEditor.SceneManagement;
+using UnityEditor.XR.Management;
+using UnityEditor.XR.Management.Metadata;
 using Unity.InferenceEngine;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
+using Unity.XR.CoreUtils;
+using UnityEngine.XR.ARFoundation;
+using UnityEngine.XR.ARSubsystems;
+using UnityEngine.XR.Management;
 
 namespace AirSketch.Editor
 {
@@ -57,8 +68,11 @@ namespace AirSketch.Editor
             var cityView = worldGo.AddComponent<CityView>();
             var pointer = worldGo.AddComponent<Map2DPointer>();
             pointer.Initialize(cam, worldGo.transform);
+            var arPointer = worldGo.AddComponent<ARPointerToMap>();
             var drawer = worldGo.AddComponent<PathDrawingController>();
             var playback = worldGo.AddComponent<SimulationPlayback>();
+            BuildArRig(cam, theme, out ARBootstrap arBootstrap, out Camera arCamera,
+                out ARPlaneManager arPlaneManager, out ARRaycastManager arRaycastManager);
 
             // 2. EventSystem (Input System)
             var esGo = new GameObject("EventSystem");
@@ -82,8 +96,15 @@ namespace AirSketch.Editor
             roots[(int)ScreenId.Splash] = BuildSplash(canvasGo.transform, theme, manager);
             roots[(int)ScreenId.Home] = BuildHome(canvasGo.transform, theme, manager);
             roots[(int)ScreenId.LevelSelect] = BuildLevelSelect(canvasGo.transform, theme, manager);
-            roots[(int)ScreenId.Briefing] = BuildBriefing(canvasGo.transform, theme, manager);
+            roots[(int)ScreenId.Briefing] = BuildBriefing(canvasGo.transform, theme, manager, arBootstrap);
             roots[(int)ScreenId.Gameplay] = BuildGameplayHud(canvasGo.transform, theme, out GameplayHudView hud, out BrutalButton launchBtn);
+            ARPlacementController arPlacement = BuildArPlacementOverlay(
+                roots[(int)ScreenId.Gameplay].transform,
+                theme,
+                arBootstrap,
+                arRaycastManager,
+                arPlaneManager,
+                worldGo.transform);
             roots[(int)ScreenId.Settings] = BuildSettings(canvasGo.transform, theme, manager);
             roots[(int)ScreenId.Learn] = BuildLearn(canvasGo.transform, theme, manager);
             roots[(int)ScreenId.Results] = BuildResults(canvasGo.transform, theme, manager);
@@ -105,7 +126,10 @@ namespace AirSketch.Editor
                 hud,
                 launchBtn,
                 scorerModel,
-                scorerNormalization);
+                scorerNormalization,
+                arPointer,
+                arBootstrap,
+                arPlacement);
 
             string dir = Path.GetDirectoryName(ScenePath);
             if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
@@ -138,7 +162,18 @@ namespace AirSketch.Editor
             CreateUIAssets.Create();
             Create();
             CreateGameplayScene.Create();
+            ConfigureARProject.Apply();
             ValidateRebuildArtifacts();
+        }
+
+        [MenuItem("AirSketch/Create AR Gameplay Scene")]
+        public static void CreateArGameplayScene()
+        {
+            if (AbortIfPlaying("Create AR Gameplay Scene"))
+                return;
+
+            Create();
+            Debug.Log("AR Gameplay is integrated into Assets/Scenes/Main.unity.");
         }
 
         internal static bool AbortIfPlaying(string action)
@@ -289,7 +324,11 @@ namespace AirSketch.Editor
             return root;
         }
 
-        private static GameObject BuildBriefing(Transform parent, ThemeConfig theme, ScreenManager manager)
+        private static GameObject BuildBriefing(
+            Transform parent,
+            ThemeConfig theme,
+            ScreenManager manager,
+            ARBootstrap arBootstrap)
         {
             GameObject root = CreateScreenRoot("BriefingScreen", parent, theme.Cream);
             var screen = root.AddComponent<BriefingScreen>();
@@ -328,8 +367,118 @@ namespace AirSketch.Editor
             BrutalButton start = CreateButton(root.transform, theme, "START PLANNING", theme.Green, theme.Ink,
                 new Vector2(0f, -500f), new Vector2(640f, 116f));
 
-            screen.Configure(manager, title, rawImg, weather, battery, mode2D, modeAr, arNote, start, back);
+            screen.Configure(
+                manager, title, rawImg, weather, battery, mode2D, modeAr, arNote, start, back, arBootstrap);
             return root;
+        }
+
+        private static void BuildArRig(
+            Camera fallbackCamera,
+            ThemeConfig theme,
+            out ARBootstrap bootstrap,
+            out Camera arCamera,
+            out ARPlaneManager planeManager,
+            out ARRaycastManager raycastManager)
+        {
+            var sessionGo = new GameObject("AR Session");
+            var session = sessionGo.AddComponent<ARSession>();
+            session.attemptUpdate = false;
+            session.enabled = false;
+
+            var originGo = new GameObject("XR Origin");
+            var origin = originGo.AddComponent<XROrigin>();
+            origin.Origin = originGo;
+
+            var cameraOffsetGo = new GameObject("Camera Offset");
+            cameraOffsetGo.transform.SetParent(originGo.transform, false);
+            origin.CameraFloorOffsetObject = cameraOffsetGo;
+
+            var cameraGo = new GameObject("AR Camera");
+            cameraGo.transform.SetParent(cameraOffsetGo.transform, false);
+            cameraGo.tag = "Untagged";
+            arCamera = cameraGo.AddComponent<Camera>();
+            arCamera.clearFlags = CameraClearFlags.SolidColor;
+            arCamera.backgroundColor = Color.clear;
+            arCamera.nearClipPlane = 0.01f;
+            arCamera.farClipPlane = 100f;
+            arCamera.enabled = false;
+            cameraGo.AddComponent<ARCameraManager>();
+            cameraGo.AddComponent<ARCameraBackground>();
+            origin.Camera = arCamera;
+
+            planeManager = originGo.AddComponent<ARPlaneManager>();
+            planeManager.requestedDetectionMode = PlaneDetectionMode.Horizontal;
+            raycastManager = originGo.AddComponent<ARRaycastManager>();
+
+            var bootstrapGo = new GameObject("AR Bootstrap");
+            bootstrap = bootstrapGo.AddComponent<ARBootstrap>();
+            bootstrap.Configure(
+                session,
+                originGo,
+                arCamera,
+                fallbackCamera,
+                planeManager,
+                raycastManager,
+                theme.Blue);
+        }
+
+        private static ARPlacementController BuildArPlacementOverlay(
+            Transform gameplayRoot,
+            ThemeConfig theme,
+            ARBootstrap bootstrap,
+            ARRaycastManager raycastManager,
+            ARPlaneManager planeManager,
+            Transform cityRoot)
+        {
+            var overlay = new GameObject("ARPlacementOverlay", typeof(RectTransform), typeof(Image));
+            overlay.transform.SetParent(gameplayRoot, false);
+            var overlayRect = overlay.GetComponent<RectTransform>();
+            overlayRect.anchorMin = Vector2.zero;
+            overlayRect.anchorMax = Vector2.one;
+            overlayRect.offsetMin = Vector2.zero;
+            overlayRect.offsetMax = Vector2.zero;
+            var overlayImage = overlay.GetComponent<Image>();
+            overlayImage.color = new Color(theme.Ink.r, theme.Ink.g, theme.Ink.b, 0.12f);
+            overlayImage.raycastTarget = false;
+
+            TMP_Text prompt = CreateText(
+                "PlacementPrompt",
+                overlay.transform,
+                "MOVE YOUR PHONE SLOWLY",
+                58f,
+                theme.HeadingFont,
+                theme.Cream,
+                new Vector2(0f, 160f),
+                new Vector2(880f, 180f));
+            CreateText(
+                "PlacementInstructions",
+                overlay.transform,
+                "SCAN A FLAT TABLE - TAP TO PLACE - PINCH TO SCALE - TWIST TO ROTATE",
+                24f,
+                theme.BodyFont,
+                theme.Cream,
+                new Vector2(0f, 40f),
+                new Vector2(900f, 100f));
+
+            BrutalButton confirm = CreateButton(
+                overlay.transform, theme, "CONFIRM", theme.Green, theme.Ink,
+                new Vector2(0f, -300f), new Vector2(460f, 100f));
+            BrutalButton switchTo2D = CreateButton(
+                overlay.transform, theme, "SWITCH TO 2D", theme.Cream, theme.Ink,
+                new Vector2(0f, -430f), new Vector2(460f, 88f));
+            overlay.SetActive(false);
+
+            ARPlacementController controller = gameplayRoot.gameObject.AddComponent<ARPlacementController>();
+            controller.Configure(
+                overlay,
+                prompt,
+                confirm,
+                switchTo2D,
+                bootstrap,
+                raycastManager,
+                planeManager,
+                cityRoot);
+            return controller;
         }
 
         private static GameObject BuildSettings(Transform parent, ThemeConfig theme, ScreenManager manager)
@@ -916,6 +1065,176 @@ namespace AirSketch.Editor
             rect.pivot = new Vector2(0.5f, 0.5f);
             rect.anchoredPosition = pos;
             rect.sizeDelta = size;
+        }
+    }
+
+    public static class ConfigureARProject
+    {
+        private const string XRSettingsPath = "Assets/XR/Settings/XRGeneralSettingsPerBuildTarget.asset";
+        private const string MainScenePath = "Assets/Scenes/Main.unity";
+        private const string GameplayScenePath = "Assets/Scenes/Gameplay.unity";
+        private const string ArCoreLoaderType = "UnityEngine.XR.ARCore.ARCoreLoader";
+
+        [MenuItem("AirSketch/Configure AR Project")]
+        public static void Apply()
+        {
+            if (CreateMainScene.AbortIfPlaying("Configure AR Project"))
+                return;
+
+            EditorBuildSettingsScene[] scenes = GetGameplayScenes();
+            ConfigureAndroidPlayerSettings();
+            ConfigureAndroidLoader();
+            ConfigureActiveRenderer();
+            ConfigureBuildScenes(scenes);
+            AssetDatabase.SaveAssets();
+            Debug.Log("Configured ARCore Android settings, URP camera background, and gameplay build scenes.");
+        }
+
+        private static void ConfigureAndroidPlayerSettings()
+        {
+            PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel24;
+            PlayerSettings.SetScriptingBackend(BuildTargetGroup.Android, ScriptingImplementation.IL2CPP);
+            PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
+            PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android, false);
+            PlayerSettings.SetGraphicsAPIs(
+                BuildTarget.Android,
+                new[] { GraphicsDeviceType.OpenGLES3, GraphicsDeviceType.Vulkan });
+            PlayerSettings.Android.forceInternetPermission = false;
+        }
+
+        private static void ConfigureAndroidLoader()
+        {
+            XRGeneralSettingsPerBuildTarget settingsStore = FindOrCreateXRSettingsStore();
+            if (!settingsStore.HasSettingsForBuildTarget(BuildTargetGroup.Android))
+                settingsStore.CreateDefaultSettingsForBuildTarget(BuildTargetGroup.Android);
+            if (!settingsStore.HasManagerSettingsForBuildTarget(BuildTargetGroup.Android))
+                settingsStore.CreateDefaultManagerSettingsForBuildTarget(BuildTargetGroup.Android);
+
+            XRGeneralSettings settings = settingsStore.SettingsForBuildTarget(BuildTargetGroup.Android);
+            XRManagerSettings manager = settings.Manager;
+            settings.InitManagerOnStart = true;
+
+            bool loaderAssigned = false;
+            foreach (XRLoader loader in manager.activeLoaders)
+            {
+                if (loader != null && loader.GetType().FullName == ArCoreLoaderType)
+                {
+                    loaderAssigned = true;
+                    break;
+                }
+            }
+
+            if (!loaderAssigned &&
+                !XRPackageMetadataStore.AssignLoader(manager, ArCoreLoaderType, BuildTargetGroup.Android))
+            {
+                throw new InvalidOperationException(
+                    "Could not assign ARCoreLoader. Verify that AR Foundation and ARCore 6.3.5 are installed.");
+            }
+
+            EditorUtility.SetDirty(settings);
+            EditorUtility.SetDirty(manager);
+            EditorUtility.SetDirty(settingsStore);
+            EditorBuildSettings.AddConfigObject(XRGeneralSettings.k_SettingsKey, settingsStore, true);
+        }
+
+        private static XRGeneralSettingsPerBuildTarget FindOrCreateXRSettingsStore()
+        {
+            if (EditorBuildSettings.TryGetConfigObject(
+                    XRGeneralSettings.k_SettingsKey,
+                    out XRGeneralSettingsPerBuildTarget configured) &&
+                configured != null)
+                return configured;
+
+            string[] guids = AssetDatabase.FindAssets("t:XRGeneralSettingsPerBuildTarget");
+            if (guids.Length > 0)
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guids[0]);
+                XRGeneralSettingsPerBuildTarget existing =
+                    AssetDatabase.LoadAssetAtPath<XRGeneralSettingsPerBuildTarget>(path);
+                if (existing != null)
+                    return existing;
+            }
+
+            string directory = Path.GetDirectoryName(XRSettingsPath);
+            if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory))
+                Directory.CreateDirectory(directory);
+
+            var created = ScriptableObject.CreateInstance<XRGeneralSettingsPerBuildTarget>();
+            AssetDatabase.CreateAsset(created, XRSettingsPath);
+            EditorBuildSettings.AddConfigObject(XRGeneralSettings.k_SettingsKey, created, true);
+            return created;
+        }
+
+        private static void ConfigureActiveRenderer()
+        {
+            var pipeline = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
+            if (pipeline == null)
+                throw new InvalidOperationException("The active render pipeline is not a Universal Render Pipeline asset.");
+
+            var pipelineSerialized = new SerializedObject(pipeline);
+            SerializedProperty defaultRendererIndex = pipelineSerialized.FindProperty("m_DefaultRendererIndex");
+            if (defaultRendererIndex == null)
+                throw new InvalidOperationException("The active URP asset has no default renderer index.");
+
+            int rendererIndex = defaultRendererIndex.intValue;
+            if (rendererIndex < 0 || rendererIndex >= pipeline.rendererDataList.Length)
+                throw new InvalidOperationException("The active URP asset's default renderer index is invalid.");
+
+            ScriptableRendererData rendererData = pipeline.rendererDataList[rendererIndex];
+            if (rendererData == null)
+                throw new InvalidOperationException("The active URP asset's default renderer data is missing.");
+
+            if (!rendererData.rendererFeatures.Exists(feature => feature is ARBackgroundRendererFeature))
+            {
+                var feature = ScriptableObject.CreateInstance<ARBackgroundRendererFeature>();
+                feature.name = "AR Background Renderer Feature";
+                feature.SetActive(true);
+                feature.Create();
+                AssetDatabase.AddObjectToAsset(feature, rendererData);
+                rendererData.rendererFeatures.Add(feature);
+            }
+
+            var rendererSerialized = new SerializedObject(rendererData);
+            SerializedProperty depthPriming = rendererSerialized.FindProperty("m_DepthPrimingMode");
+            if (depthPriming == null)
+                throw new InvalidOperationException("The active URP renderer has no depth priming setting.");
+            depthPriming.enumValueIndex = 0;
+            rendererSerialized.ApplyModifiedProperties();
+
+            rendererData.SetDirty();
+            EditorUtility.SetDirty(rendererData);
+            EditorUtility.SetDirty(pipeline);
+        }
+
+        private static EditorBuildSettingsScene[] GetGameplayScenes()
+        {
+            var paths = new[] { MainScenePath, GameplayScenePath };
+            var scenes = new EditorBuildSettingsScene[paths.Length];
+            for (int i = 0; i < paths.Length; i++)
+            {
+                if (AssetDatabase.LoadAssetAtPath<SceneAsset>(paths[i]) == null)
+                    throw new InvalidOperationException(
+                        $"Required scene '{paths[i]}' is missing. Run AirSketch/Rebuild Everything first.");
+                scenes[i] = new EditorBuildSettingsScene(paths[i], true);
+            }
+
+            return scenes;
+        }
+
+        private static void ConfigureBuildScenes(EditorBuildSettingsScene[] scenes)
+        {
+            EditorBuildSettings.scenes = scenes;
+
+            BuildProfile profile = BuildProfile.GetActiveBuildProfile();
+            if (profile == null)
+            {
+                Debug.Log("No custom Build Profile is active; configured the global scene list used by platform profiles.");
+                return;
+            }
+
+            profile.overrideGlobalScenes = true;
+            profile.scenes = scenes;
+            EditorUtility.SetDirty(profile);
         }
     }
 
