@@ -80,31 +80,80 @@ namespace AirSketch.UI
         public void Show(ScreenId id)
         {
             CurrentScreen = id;
-            if (_screenRoots == null) return;
-            if (_screenGroups == null || _screenGroups.Length != _screenRoots.Length)
-                CacheScreenComponents();
-
             int target = (int)id;
-            for (int i = 0; i < _screenRoots.Length; i++)
+            bool isResults = id == ScreenId.Results;
+            if (isResults)
+                Debug.Log("[Results] Show(Results) called");
+
+            try
             {
-                if (_screenRoots[i] != null)
-                    _screenRoots[i].SetActive(i == target);
+                if (_screenRoots != null)
+                {
+                    if (_screenGroups == null || _screenGroups.Length != _screenRoots.Length)
+                        CacheScreenComponents();
+
+                    for (int i = 0; i < _screenRoots.Length; i++)
+                    {
+                        if (_screenRoots[i] == null) continue;
+
+                        bool active = i == target;
+                        _screenRoots[i].SetActive(active);
+                        if (_screenGroups[i] != null)
+                        {
+                            _screenGroups[i].interactable = active;
+                            _screenGroups[i].blocksRaycasts = active;
+                        }
+                    }
+
+                    _activeScreenIndex = target;
+                    if (target >= 0 && target < _screenRoots.Length && _screenRoots[target] != null)
+                    {
+                        if (_screenGroups[target] != null) _screenGroups[target].alpha = 0f;
+                        if (_screenRects[target] != null)
+                            _screenRects[target].anchoredPosition = new Vector2(SlideOffsetX, 0f);
+                        _screenTween.Start(TransitionDuration, TweenTimer.EaseOutCubic);
+
+                        if (id != ScreenId.Gameplay)
+                            SetupStagger(_screenRoots[target]);
+                        else
+                            _staggerCount = 0;
+                    }
+                }
+            }
+            catch (Exception exception)
+            {
+                Debug.LogException(exception);
+                SetScreenVisibleFallback(target);
             }
 
-            _activeScreenIndex = target;
-            if (target >= 0 && target < _screenRoots.Length && _screenRoots[target] != null)
+            try
             {
-                if (_screenGroups[target] != null) _screenGroups[target].alpha = 0f;
-                if (_screenRects[target] != null) _screenRects[target].anchoredPosition = new Vector2(SlideOffsetX, 0f);
-                _screenTween.Start(TransitionDuration, TweenTimer.EaseOutCubic);
-
-                if (id != ScreenId.Gameplay)
-                    SetupStagger(_screenRoots[target]);
-                else
-                    _staggerCount = 0;
+                Action<ScreenId> handlers = OnScreenShown;
+                if (handlers != null)
+                {
+                    Delegate[] invocationList = handlers.GetInvocationList();
+                    for (int i = 0; i < invocationList.Length; i++)
+                    {
+                        try
+                        {
+                            ((Action<ScreenId>)invocationList[i])(id);
+                        }
+                        catch (Exception exception)
+                        {
+                            Debug.LogException(exception);
+                            SetScreenVisibleFallback(target);
+                        }
+                    }
+                }
+            }
+            catch (Exception exception)
+            {
+                Debug.LogException(exception);
+                SetScreenVisibleFallback(target);
             }
 
-            OnScreenShown?.Invoke(id);
+            if (isResults)
+                LogResultsVisibility(target);
         }
 
         private void Update()
@@ -113,11 +162,14 @@ namespace AirSketch.UI
 
             if (_screenTween.IsActive && _activeScreenIndex >= 0 && _activeScreenIndex < _screenRoots.Length)
             {
+                bool wasActive = _screenTween.IsActive;
                 _screenTween.Step(dt, out float t);
                 CanvasGroup cg = _screenGroups[_activeScreenIndex];
                 RectTransform rt = _screenRects[_activeScreenIndex];
                 if (cg != null) cg.alpha = t;
                 if (rt != null) rt.anchoredPosition = new Vector2(Mathf.Lerp(SlideOffsetX, 0f, t), 0f);
+                if (wasActive && !_screenTween.IsActive && _activeScreenIndex == (int)ScreenId.Results)
+                    LogResultsVisibility(_activeScreenIndex);
             }
 
             for (int i = 0; i < _staggerCount; i++)
@@ -132,6 +184,7 @@ namespace AirSketch.UI
                         _stagger[i].Tween.Start(0.18f, TweenTimer.EaseOutBack);
                     }
                 }
+
                 else if (_stagger[i].Tween.IsActive)
                 {
                     _stagger[i].Tween.Step(dt, out float st);
@@ -139,6 +192,64 @@ namespace AirSketch.UI
                     _stagger[i].Rect.localScale = new Vector3(s, s, 1f);
                 }
             }
+        }
+
+        private void SetScreenVisibleFallback(int target)
+        {
+            try
+            {
+                if (_screenRoots == null ||
+                    target < 0 ||
+                    target >= _screenRoots.Length ||
+                    _screenRoots[target] == null)
+                    return;
+
+                GameObject root = _screenRoots[target];
+                root.SetActive(true);
+                for (int i = 0; i < _screenRoots.Length; i++)
+                {
+                    if (i != target && _screenRoots[i] != null)
+                        _screenRoots[i].SetActive(false);
+                }
+
+                CanvasGroup group = root.GetComponent<CanvasGroup>();
+                if (group == null) group = root.AddComponent<CanvasGroup>();
+                group.alpha = 1f;
+                group.interactable = true;
+                group.blocksRaycasts = true;
+
+                RectTransform rect = root.GetComponent<RectTransform>();
+                if (rect != null) rect.anchoredPosition = Vector2.zero;
+                if (_screenGroups != null && target < _screenGroups.Length)
+                    _screenGroups[target] = group;
+                if (_screenRects != null && target < _screenRects.Length)
+                    _screenRects[target] = rect;
+
+                _activeScreenIndex = target;
+                _screenTween = default;
+                _staggerCount = 0;
+            }
+            catch (Exception exception)
+            {
+                Debug.LogException(exception);
+            }
+        }
+
+        private void LogResultsVisibility(int target)
+        {
+            bool visible = IsScreenVisible(ScreenId.Results);
+            CanvasGroup group = null;
+            if (_screenGroups != null && target >= 0 && target < _screenGroups.Length)
+                group = _screenGroups[target];
+            if (group == null &&
+                _screenRoots != null &&
+                target >= 0 &&
+                target < _screenRoots.Length &&
+                _screenRoots[target] != null)
+                group = _screenRoots[target].GetComponent<CanvasGroup>();
+
+            float alpha = group != null ? group.alpha : 0f;
+            Debug.Log($"[Results] visible={visible.ToString().ToLowerInvariant()} alpha={alpha:0.###}");
         }
 
         private void SetupStagger(GameObject root)
