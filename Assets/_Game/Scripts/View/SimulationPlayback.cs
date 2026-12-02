@@ -99,6 +99,7 @@ namespace AirSketch.View
 
         private float _accumulator;
         private int _drainedEventCount;
+        private bool _completionPublished;
 
         public bool IsRunning { get; private set; }
         public float SpeedMultiplier { get; private set; } = 1f;
@@ -134,6 +135,7 @@ namespace AirSketch.View
             _sim = new Simulator(city, paths, capacities, launchDelays, physics, weather);
             _accumulator = 0f;
             _drainedEventCount = 0;
+            _completionPublished = false;
             LastScore = null;
             IsRunning = true;
 
@@ -198,13 +200,15 @@ namespace AirSketch.View
                     _droneVisuals[ev.DroneId].FlashTimer = 0.35f;
                     _droneVisuals[ev.DroneId].ShakeTimer = 0.35f;
                 }
-                OnSimEvent?.Invoke(ev);
                 _drainedEventCount++;
+                InvokeSimEventHandlers(ev);
             }
         }
 
         private void Finish()
         {
+            if (_sim == null || _completionPublished) return;
+
             IsRunning = false;
             var results = new SimResult[_sim.Drones.Count];
             for (int i = 0; i < results.Length; i++)
@@ -215,7 +219,47 @@ namespace AirSketch.View
             LastCongestionIndex = _sim.CongestionIndex;
             LastScore = CostFunction.Evaluate(
                 results, _refs, _sim.NearMissCount, _sim.CongestionIndex, _scoreConfig);
-            OnCompleted?.Invoke(LastScore);
+            _completionPublished = true;
+            Debug.Log("[Results] playback completed");
+            InvokeCompletedHandlers(LastScore);
+        }
+
+        private void InvokeSimEventHandlers(SimEvent ev)
+        {
+            Action<SimEvent> handlers = OnSimEvent;
+            if (handlers == null) return;
+
+            Delegate[] invocationList = handlers.GetInvocationList();
+            for (int i = 0; i < invocationList.Length; i++)
+            {
+                try
+                {
+                    ((Action<SimEvent>)invocationList[i])(ev);
+                }
+                catch (Exception exception)
+                {
+                    Debug.LogException(exception);
+                }
+            }
+        }
+
+        private void InvokeCompletedHandlers(ScoreResult score)
+        {
+            Action<ScoreResult> handlers = OnCompleted;
+            if (handlers == null) return;
+
+            Delegate[] invocationList = handlers.GetInvocationList();
+            for (int i = 0; i < invocationList.Length; i++)
+            {
+                try
+                {
+                    ((Action<ScoreResult>)invocationList[i])(score);
+                }
+                catch (Exception exception)
+                {
+                    Debug.LogException(exception);
+                }
+            }
         }
 
         public void StopAndClear()
