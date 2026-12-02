@@ -6,8 +6,15 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
-    path: Assets/Scenes/SampleScene.unity
-    guid: 99c9720ab356a0642a771bea13969a05
+    path: Assets/Scenes/Main.unity
+    guid: 588cc275974994d0bbef7e8cbe7714d3
+  - enabled: 1
+    path: Assets/Scenes/Gameplay.unity
+    guid: 1dbebed4e51be4e5f9cf87758a7e3b50
   m_configObjects:
+    UnityEditor.XR.ARCore.ARCoreSettings: {fileID: 11400000, guid: 29a16eda362c04ceaad00aa8d9293be6, type: 2}
+    com.unity.dt.app-ui: {fileID: 11400000, guid: 1b1c20d82303e4b5781c3ef50ac1449f, type: 2}
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
+    com.unity.xr.arfoundation.simulation_settings: {fileID: 11400000, guid: a120966c69596457c8a66fd69b396a25, type: 2}
+    com.unity.xr.management.loader_settings: {fileID: 11400000, guid: 9a4ef8f632a6b4177843e3c70de376eb, type: 2}
   m_UseUCBPForAssetBundles: 0
