@@ -117,5 +117,91 @@ namespace AirSketch.Tests.EditMode
             Assert.Throws<System.ArgumentOutOfRangeException>(() => ARPlacementMath.ClampScale(float.PositiveInfinity));
         }
     }
+
+    [TestFixture]
+    public sealed class ARPointerToMapTests
+    {
+        private const float AboveHorizonFraction = 0.9f;
+        private const float CameraHeight = 2f;
+        private const float CenterCameraPitchDegrees = 90f;
+        private const float HorizonCameraPitchDegrees = 10f;
+        private const float CameraYawDegrees = 0f;
+        private const float CameraRollDegrees = 0f;
+        private const float CameraFieldOfViewDegrees = 60f;
+        private const float MapOriginX = 1f;
+        private const float MapOriginY = 0f;
+        private const float MapOriginZ = -1f;
+        private const float ExpectedCellX = 2f;
+        private const float ExpectedCellY = 3f;
+        private const float ProjectionTolerance = 1e-4f;
+        private const float MapScale = ARPlacementMath.DefaultScale;
+
+        private GameObject _cameraObject;
+        private GameObject _mapObject;
+        private GameObject _pointerObject;
+        private Camera _camera;
+        private ARPointerToMap _pointer;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _mapObject = new GameObject("ARPointerToMapTest_Map");
+            _mapObject.transform.position = new Vector3(MapOriginX, MapOriginY, MapOriginZ);
+            _mapObject.transform.localScale = Vector3.one * MapScale;
+
+            _cameraObject = new GameObject("ARPointerToMapTest_Camera");
+            _camera = _cameraObject.AddComponent<Camera>();
+            _camera.fieldOfView = CameraFieldOfViewDegrees;
+
+            _pointerObject = new GameObject("ARPointerToMapTest_Pointer");
+            _pointer = _pointerObject.AddComponent<ARPointerToMap>();
+            _pointer.Initialize(_camera, _mapObject.transform);
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            UnityEngine.Object.DestroyImmediate(_pointerObject);
+            UnityEngine.Object.DestroyImmediate(_cameraObject);
+            UnityEngine.Object.DestroyImmediate(_mapObject);
+        }
+
+        [Test]
+        public void TryGetMapPoint_ScreenCenterHit_ReturnsExpectedCell()
+        {
+            SetCameraAtExpectedCell(CenterCameraPitchDegrees);
+            Vector2 screenCenter = _camera.pixelRect.center;
+
+            bool hit = _pointer.TryGetMapPoint(screenCenter, out Vec2 mapPoint);
+
+            Assert.That(hit, Is.True);
+            Assert.That(mapPoint.X, Is.EqualTo(ExpectedCellX).Within(ProjectionTolerance));
+            Assert.That(mapPoint.Y, Is.EqualTo(ExpectedCellY).Within(ProjectionTolerance));
+        }
+
+        [Test]
+        public void TryGetMapPoint_TouchAboveHorizon_ReturnsFalse()
+        {
+            SetCameraAtExpectedCell(HorizonCameraPitchDegrees);
+            Vector2 aboveHorizonTouch = new Vector2(
+                _camera.pixelRect.center.x,
+                _camera.pixelRect.y + _camera.pixelRect.height * AboveHorizonFraction);
+
+            bool hit = _pointer.TryGetMapPoint(aboveHorizonTouch, out Vec2 mapPoint);
+
+            Assert.That(hit, Is.False);
+            Assert.That(mapPoint, Is.EqualTo(Vec2.Zero));
+        }
+
+        private void SetCameraAtExpectedCell(float pitchDegrees)
+        {
+            _camera.transform.SetPositionAndRotation(
+                new Vector3(
+                    MapOriginX + ExpectedCellX * MapScale,
+                    CameraHeight,
+                    MapOriginZ + ExpectedCellY * MapScale),
+                Quaternion.Euler(pitchDegrees, CameraYawDegrees, CameraRollDegrees));
+        }
+    }
 }
 #endif

@@ -22,17 +22,15 @@ namespace AirSketch.View
                 return false;
             }
 
-            var mapPlane = new Plane(_cityRoot.up, _cityRoot.position);
             Ray ray = _camera.ScreenPointToRay(screenPos);
-            if (!mapPlane.Raycast(ray, out float distance))
-            {
-                mapPoint = Vec2.Zero;
-                return false;
-            }
-
-            Vector3 localPoint = _cityRoot.InverseTransformPoint(ray.GetPoint(distance));
-            mapPoint = new Vec2(localPoint.x, localPoint.z);
-            return true;
+            return ARPlacementMath.TryProjectRayToMap(
+                ray.origin,
+                ray.direction,
+                _cityRoot.position,
+                _cityRoot.up,
+                _cityRoot.rotation,
+                _cityRoot.lossyScale.x,
+                out mapPoint);
         }
     }
 }
