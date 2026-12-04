@@ -136,21 +136,13 @@ namespace AirSketch.UI
 
             _cityView.Build(city, flow.CurrentWeather.WindStrength);
             _screenManager.Show(ScreenId.Gameplay);
-            IPointerToMap pointerToMap;
-            if (arPlacement)
-            {
-                if (_arPointer == null)
-                    throw new InvalidOperationException("The AR map pointer is not configured in Main.unity.");
-                pointerToMap = _arPointer;
-                _arPointer.Initialize(Camera.main, _worldRoot.transform);
-            }
-            else
+            IPointerToMap pointerToMap = SelectPointerForMode(arPlacement);
+            if (!arPlacement)
             {
                 _worldRoot.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
                 _worldRoot.transform.localScale = Vector3.one;
                 _cameraFitter.Fit(city.MapSize, _hud.MapViewport);
                 _pointer.Initialize(Camera.main, _cityView.transform);
-                pointerToMap = _pointer;
             }
 
             InitializePathDrawing(city, def, flow, pointerToMap, !arPlacement);
@@ -194,10 +186,25 @@ namespace AirSketch.UI
                     () =>
                     {
                         if (flow.State == GameState.ARPlacement)
+                        {
+                            _arPointer.Initialize(Camera.main, _worldRoot.transform);
                             flow.StartPlanning();
+                        }
                     },
                     SwitchPlanningTo2D);
             }
+        }
+
+        private IPointerToMap SelectPointerForMode(bool arPlacement)
+        {
+            if (!arPlacement)
+                return _pointer;
+
+            if (_arPointer == null)
+                throw new InvalidOperationException("The AR map pointer is not configured in Main.unity.");
+
+            _arPointer.Initialize(null, null);
+            return _arPointer;
         }
 
         private void InitializePathDrawing(

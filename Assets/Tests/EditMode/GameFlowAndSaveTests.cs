@@ -2,12 +2,15 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 using AirSketch.App;
+using AirSketch.Sim.City;
 using AirSketch.Sim.Core;
 using AirSketch.Sim.Scoring;
 using AirSketch.Sim.Simulator;
 using AirSketch.View;
 using NUnit.Framework;
+using UnityEngine;
 
 namespace AirSketch.Tests.EditMode
 {
@@ -280,6 +283,101 @@ namespace AirSketch.Tests.EditMode
             Assert.That(
                 CityMapSnapshotRenderer.CountDrawablePaths(flow.DrawnPaths),
                 Is.EqualTo(expectedDroneCount));
+        }
+    }
+
+    [TestFixture]
+    public sealed class GameplaySessionPointerSelectionTests
+    {
+        private const string SessionTypeName = "AirSketch.UI.GameplaySessionController, Assembly-CSharp";
+        private const int ArTriangleBudget = 20000;
+        private const int GoalPulseTrianglesPerDrone = 2;
+        private const BindingFlags PrivateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
+
+        [Test]
+        public void GameplaySession_SelectsPointerForEachMode_AndIgnoresUnplacedArMap()
+        {
+            Type sessionType = Type.GetType(SessionTypeName, throwOnError: true);
+            MethodInfo selectPointer = sessionType.GetMethod("SelectPointerForMode", PrivateInstance);
+            Assert.That(selectPointer, Is.Not.Null);
+
+            GameObject sessionObject = new GameObject("GameplaySessionPointerSelectionTest_Session");
+            GameObject arPointerObject = new GameObject("GameplaySessionPointerSelectionTest_ARPointer");
+            GameObject mapPointerObject = new GameObject("GameplaySessionPointerSelectionTest_MapPointer");
+            GameObject cameraObject = new GameObject("GameplaySessionPointerSelectionTest_Camera");
+            GameObject mapObject = new GameObject("GameplaySessionPointerSelectionTest_Map");
+
+            try
+            {
+                Component session = sessionObject.AddComponent(sessionType);
+                ARPointerToMap arPointer = arPointerObject.AddComponent<ARPointerToMap>();
+                Map2DPointer mapPointer = mapPointerObject.AddComponent<Map2DPointer>();
+                arPointer.Initialize(cameraObject.AddComponent<Camera>(), mapObject.transform);
+
+                SetPrivateField(sessionType, session, "_arPointer", arPointer);
+                SetPrivateField(sessionType, session, "_pointer", mapPointer);
+
+                object selectedArPointer = selectPointer.Invoke(session, new object[] { true });
+                Assert.That(selectedArPointer, Is.SameAs(arPointer));
+                Assert.That(arPointer.TryGetMapPoint(Vector2.zero, out Vec2 _), Is.False);
+
+                object selectedMapPointer = selectPointer.Invoke(session, new object[] { false });
+                Assert.That(selectedMapPointer, Is.SameAs(mapPointer));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(sessionObject);
+                UnityEngine.Object.DestroyImmediate(arPointerObject);
+                UnityEngine.Object.DestroyImmediate(mapPointerObject);
+                UnityEngine.Object.DestroyImmediate(cameraObject);
+                UnityEngine.Object.DestroyImmediate(mapObject);
+            }
+        }
+
+        [Test]
+        public void HighestLevelCityViewMeshes_StayBelowArTriangleBudget()
+        {
+            LevelDef level = LevelLoader.Load(10);
+            PhysicsConfig physics = new PhysicsConfig();
+            GenParams generation = LevelLoader.ToGenParams(level, fiveLevelCut: false);
+            CityData city = CityGenerator.Generate(generation, level.Seed, physics);
+            Mesh[] meshes =
+            {
+                CityMeshBuilder.BuildBaseMesh(city),
+                CityMeshBuilder.BuildZoneHatchMesh(city),
+                CityMeshBuilder.BuildZoneDashMesh(city),
+                CityMeshBuilder.BuildZoneGlowMesh(city),
+                CityMeshBuilder.BuildPadMarksMesh(city, isStart: true),
+                CityMeshBuilder.BuildPadMarksMesh(city, isStart: false),
+                CityMeshBuilder.BuildWindOverlayMesh(city)
+            };
+
+            try
+            {
+                int triangleCount = city.Drones.Count * GoalPulseTrianglesPerDrone;
+                for (int i = 0; i < meshes.Length; i++)
+                    triangleCount += meshes[i].triangles.Length / 3;
+
+                TestContext.WriteLine(
+                    $"Level {level.Id} generated CityView geometry: {triangleCount} triangles.");
+                Assert.That(triangleCount, Is.LessThan(ArTriangleBudget));
+            }
+            finally
+            {
+                for (int i = 0; i < meshes.Length; i++)
+                    UnityEngine.Object.DestroyImmediate(meshes[i]);
+            }
+        }
+
+        private static void SetPrivateField(
+            Type sessionType,
+            Component session,
+            string fieldName,
+            object value)
+        {
+            FieldInfo field = sessionType.GetField(fieldName, PrivateInstance);
+            Assert.That(field, Is.Not.Null);
+            field.SetValue(session, value);
         }
     }
 }
