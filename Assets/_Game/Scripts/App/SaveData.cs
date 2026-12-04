@@ -30,7 +30,7 @@ namespace AirSketch.App
         public bool HapticsEnabled { get; set; } = true;
 
         [JsonProperty("hapticsIntensity")]
-        public float HapticsIntensity { get; set; } = 1.0f;
+        public float HapticsIntensity { get; set; } = 0.7f;
 
         [JsonProperty("soundEnabled")]
         public bool SoundEnabled { get; set; } = true;

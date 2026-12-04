@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using AirSketch.App;
+using AirSketch.Platform;
 using UnityEngine;
 
 namespace AirSketch.UI
@@ -42,6 +43,7 @@ namespace AirSketch.UI
         public Toast Toast => _toast;
         public SaveService SaveService { get; private set; }
         public GameFlow GameFlow { get; private set; }
+        public HapticsService Haptics { get; private set; }
         public ScreenId CurrentScreen { get; private set; }
 
         public event Action<ScreenId> OnScreenShown;
@@ -69,6 +71,10 @@ namespace AirSketch.UI
         {
             SaveService = new SaveService(Application.persistentDataPath);
             GameFlow = new GameFlow(SaveService);
+            Haptics = new HapticsService(
+                () => (long)(Time.realtimeSinceStartup * 1000f),
+                AndroidHaptics.Vibrate);
+            ApplyHapticsSettings();
             CacheScreenComponents();
         }
 
@@ -308,7 +314,18 @@ namespace AirSketch.UI
             SaveData fresh = SaveService.CreateDefault();
             SaveService.Save(fresh);
             GameFlow.ReplaceSaveData(fresh);
+            ApplyHapticsSettings();
             ShowToast("Progress reset", _theme != null ? _theme.Red : Color.red);
+        }
+
+        public void ApplyHapticsSettings()
+        {
+            if (Haptics == null || GameFlow == null || GameFlow.SaveData == null ||
+                GameFlow.SaveData.Settings == null)
+                return;
+
+            Haptics.Enabled = GameFlow.SaveData.Settings.HapticsEnabled;
+            Haptics.Intensity = GameFlow.SaveData.Settings.HapticsIntensity;
         }
     }
 }

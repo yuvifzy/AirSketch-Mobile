@@ -82,6 +82,7 @@ namespace AirSketch.UI.Screens
             if (_manager == null || _manager.GameFlow == null) return;
             UserSettings s = _manager.GameFlow.SaveData.Settings;
             s.DefaultArMode = false;
+            _manager.ApplyHapticsSettings();
 
             if (_defaultModeButton != null)
                 _defaultModeButton.SetText("DEFAULT MODE: 2D (AR UNSUPPORTED)");
@@ -123,6 +124,7 @@ namespace AirSketch.UI.Screens
             UserSettings s = _manager.GameFlow.SaveData.Settings;
             s.HapticsIntensity = val;
             Save();
+            _manager.ApplyHapticsSettings();
             if (_hapticsValueLabel != null)
                 _hapticsValueLabel.text = $"Haptics Intensity: {Mathf.RoundToInt(val * 100f)}%";
         }

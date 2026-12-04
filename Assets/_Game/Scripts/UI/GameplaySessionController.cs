@@ -86,6 +86,7 @@ namespace AirSketch.UI
             {
                 _wired = true;
                 if (_launchButton != null) _launchButton.OnClicked += HandleLaunchClicked;
+                if (_drawer != null) _drawer.OnPathsChanged += HandlePathsChanged;
                 if (_playback != null)
                 {
                     _playback.OnSimEvent += HandleSimEvent;
@@ -272,15 +273,31 @@ namespace AirSketch.UI
                 flow.CurrentWeather,
                 _scoreConfig,
                 _drawer.GetSegmentColors());
+            _screenManager.Haptics?.Trigger(HapticEvent.Launch);
+        }
+
+        private void HandlePathsChanged()
+        {
+            if (_drawer != null && _drawer.IsDrawing)
+                _screenManager.Haptics?.Trigger(HapticEvent.Draw);
         }
 
         private void HandleSimEvent(SimEvent ev)
         {
             if (ev.Kind == SimEventKind.NearMissHazard || ev.Kind == SimEventKind.NearMissDrone)
+            {
+                _screenManager.Haptics?.Trigger(HapticEvent.NearMiss);
                 _screenManager.ShowToast("Near miss!", _screenManager.Theme.Amber);
+            }
+            else if (ev.Kind == SimEventKind.BuildingCollision ||
+                     ev.Kind == SimEventKind.NoFlyZone ||
+                     ev.Kind == SimEventKind.DroneCollision)
+            {
+                _screenManager.Haptics?.Trigger(HapticEvent.Collision);
+            }
         }
 
-        private void HandlePlaybackCompleted(ScoreResult _)
+        private void HandlePlaybackCompleted(ScoreResult score)
         {
             GameFlow flow = _screenManager.GameFlow;
             if (flow.State != GameState.Simulating) return;
@@ -289,6 +306,9 @@ namespace AirSketch.UI
                 _playback.LastResults,
                 _playback.LastNearMissCount,
                 _playback.LastCongestionIndex);
+
+            _screenManager.Haptics?.Trigger(
+                score.AnyFailure ? HapticEvent.Fail : HapticEvent.Success);
 
             try
             {
@@ -341,6 +361,8 @@ namespace AirSketch.UI
                 _screenManager.GameFlow.OnStateChanged -= HandleGameStateChanged;
             if (_launchButton != null)
                 _launchButton.OnClicked -= HandleLaunchClicked;
+            if (_drawer != null)
+                _drawer.OnPathsChanged -= HandlePathsChanged;
             if (_playback != null)
             {
                 _playback.OnSimEvent -= HandleSimEvent;

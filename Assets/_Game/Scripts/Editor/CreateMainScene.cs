@@ -499,7 +499,7 @@ namespace AirSketch.Editor
             BrutalButton scorerMode = CreateButton(root.transform, theme, "SCORER: ML", theme.Blue, theme.Cream,
                 new Vector2(0f, -80f), new Vector2(720f, 96f));
 
-            TMP_Text hapticsVal = CreateText("HapticsValue", root.transform, "Haptics Intensity: 100%", 28f, theme.BodyFont, theme.Ink,
+            TMP_Text hapticsVal = CreateText("HapticsValue", root.transform, "Haptics Intensity: 70%", 28f, theme.BodyFont, theme.Ink,
                 new Vector2(0f, 125f), new Vector2(720f, 44f));
             Slider slider = CreateSlider(root.transform, theme, new Vector2(0f, 60f), new Vector2(680f, 44f));
 
@@ -1046,7 +1046,7 @@ namespace AirSketch.Editor
             var slider = go.AddComponent<Slider>();
             slider.minValue = 0f;
             slider.maxValue = 1f;
-            slider.value = 1f;
+            slider.value = 0.7f;
             slider.handleRect = handleGo.GetComponent<RectTransform>();
             slider.targetGraphic = handleImg;
             return slider;

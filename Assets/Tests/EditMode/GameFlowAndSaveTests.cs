@@ -48,6 +48,24 @@ namespace AirSketch.Tests.EditMode
         }
 
         [Test]
+        public void SaveService_HapticsSettings_DefaultAndRoundTrip()
+        {
+            var svc = new SaveService(_tempDir);
+            SaveData data = svc.Load();
+
+            Assert.That(data.Settings.HapticsEnabled, Is.True);
+            Assert.That(data.Settings.HapticsIntensity, Is.EqualTo(0.7f).Within(1e-4f));
+
+            data.Settings.HapticsEnabled = false;
+            data.Settings.HapticsIntensity = 0.35f;
+            svc.Save(data);
+
+            SaveData reloaded = svc.Load();
+            Assert.That(reloaded.Settings.HapticsEnabled, Is.False);
+            Assert.That(reloaded.Settings.HapticsIntensity, Is.EqualTo(0.35f).Within(1e-4f));
+        }
+
+        [Test]
         public void SaveService_AtomicSaveAndBackupFallback_RecoversFromCorruptPrimary()
         {
             var svc = new SaveService(_tempDir);

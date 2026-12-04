@@ -84,6 +84,7 @@ namespace AirSketch.View
 
         public int SelectedDroneIndex { get; private set; }
         public int DroneCount => _city != null && _city.Drones != null ? _city.Drones.Count : 0;
+        public bool IsDrawing => _isDrawing;
         public LiveFeedback CurrentFeedback => _feedback;
 
         public event Action OnPathsChanged;
