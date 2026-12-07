@@ -1,6 +1,5 @@
 using System;
 using System.IO;
-using System.Xml;
 using AirSketch.App;
 using AirSketch.Platform;
 using AirSketch.UI;
@@ -1074,9 +1073,7 @@ namespace AirSketch.Editor
         private const string XRSettingsPath = "Assets/XR/Settings/XRGeneralSettingsPerBuildTarget.asset";
         private const string MainScenePath = "Assets/Scenes/Main.unity";
         private const string GameplayScenePath = "Assets/Scenes/Gameplay.unity";
-        private const string AndroidManifestPath = "Assets/Plugins/Android/AndroidManifest.xml";
-        private const string AndroidNamespace = "http://schemas.android.com/apk/res/android";
-        private const string XmlnsNamespace = "http://www.w3.org/2000/xmlns/";
+        private const string AndroidPluginsPath = "Assets/Plugins/Android";
         private const string ArCoreLoaderType = "UnityEngine.XR.ARCore.ARCoreLoader";
 
         [MenuItem("AirSketch/Configure AR Project")]
@@ -1087,7 +1084,7 @@ namespace AirSketch.Editor
 
             EditorBuildSettingsScene[] scenes = GetGameplayScenes();
             ConfigureAndroidPlayerSettings();
-            ConfigureAndroidManifest();
+            ConfigureAndroidPermissionsLibrary();
             ConfigureAndroidLoader();
             ConfigureActiveRenderer();
             ConfigureBuildScenes(scenes);
@@ -1107,54 +1104,10 @@ namespace AirSketch.Editor
             PlayerSettings.Android.forceInternetPermission = false;
         }
 
-        private static void ConfigureAndroidManifest()
+        private static void ConfigureAndroidPermissionsLibrary()
         {
-            string directory = Path.GetDirectoryName(AndroidManifestPath);
-            if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory))
-                Directory.CreateDirectory(directory);
-
-            var document = new XmlDocument { XmlResolver = null };
-            if (File.Exists(AndroidManifestPath))
-                document.Load(AndroidManifestPath);
-            else
-                document.AppendChild(document.CreateElement("manifest"));
-
-            XmlElement manifest = document.DocumentElement;
-            if (manifest == null || manifest.LocalName != "manifest")
-                throw new InvalidDataException("Android manifest must have a manifest root element.");
-
-            if (manifest.GetAttribute("android", XmlnsNamespace) != AndroidNamespace)
-            {
-                XmlAttribute androidNamespace = document.CreateAttribute(
-                    "xmlns", "android", XmlnsNamespace);
-                androidNamespace.Value = AndroidNamespace;
-                manifest.Attributes.Append(androidNamespace);
-            }
-
-            bool hasVibratePermission = false;
-            foreach (XmlNode child in manifest.ChildNodes)
-            {
-                if (child is XmlElement element &&
-                    element.LocalName == "uses-permission" &&
-                    element.GetAttribute("name", AndroidNamespace) == "android.permission.VIBRATE")
-                {
-                    hasVibratePermission = true;
-                    break;
-                }
-            }
-
-            if (!hasVibratePermission)
-            {
-                XmlElement permission = document.CreateElement(
-                    manifest.Prefix, "uses-permission", manifest.NamespaceURI);
-                XmlAttribute name = document.CreateAttribute("android", "name", AndroidNamespace);
-                name.Value = "android.permission.VIBRATE";
-                permission.Attributes.Append(name);
-                manifest.AppendChild(permission);
-            }
-
-            document.Save(AndroidManifestPath);
-            AssetDatabase.ImportAsset(AndroidManifestPath, ImportAssetOptions.ForceUpdate);
+            AndroidPermissionsLibraryGenerator.Generate(AndroidPluginsPath);
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
         }
 
         private static void ConfigureAndroidLoader()

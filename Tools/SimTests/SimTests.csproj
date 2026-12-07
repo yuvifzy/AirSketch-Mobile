@@ -17,6 +17,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="../../Assets/_Game/Scripts/App/AndroidPermissionsLibraryGenerator.cs" Link="App/AndroidPermissionsLibraryGenerator.cs" />
     <Compile Include="../../Assets/_Game/Scripts/App/HapticsService.cs" Link="App/HapticsService.cs" />
     <Compile Include="../../Assets/_Game/Scripts/Sim/**/*.cs" Link="Sim/%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="../../Assets/Tests/EditMode/**/*.cs" Link="Tests/%(RecursiveDir)%(Filename)%(Extension)" />
