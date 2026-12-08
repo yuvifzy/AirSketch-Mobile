@@ -223,6 +223,10 @@ If time runs short, ship levels 1–5 of the full set (this matches the v2 PRD c
 
 Levels are data-driven (`LevelDef`). Level 5's definition carries an optional field `"cutBuildArchetype": "manhattan_grid_park"` that the loader uses only when the build flag `FIVE_LEVEL_CUT` is on; otherwise Level 5 stays London. Restoring the full set means adding the remaining JSON files and turning the flag off.
 
+Real OSM maps are registered separately in the pure-Sim `RealMapLevelCatalog` as IDs 11–12, preserving procedural Levels 1–10 and leaving the existing level-select flow unchanged. `RealMapLoader` uses 5 m cells (500 × 900 m becomes 100 × 180 cells), rasterizes touched building cells as obstacles, retains meter-space OSM geometry for later rendering, and converts up to three largest park parts to conservative rectangular no-fly zones.
+
+On the M2 macOS .NET test run, direct A* search at this resolution took 393.8/354.7 ms (Calm/Windy) for Electronic City and 213.6/155.6 ms for HSR Layout; not all searches met the 200 ms target. Keep 5 m for current map quality; if profiling requires a smaller search space, benchmark 8 m as a candidate (63 × 113 cells, about 64k heading states) before changing resolution or revalidating clearances.
+
 ### 6.4 `LevelDef` (static, read-only, shipped in the app)
 
 ```json
