@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using AirSketch.Sim.Core;
 
 namespace AirSketch.Sim.Scoring
 {
@@ -60,6 +61,9 @@ namespace AirSketch.Sim.Scoring
         /// <summary>Maximum wind influence on energy factor (the 0.35 coefficient).</summary>
         public float WindEnergyCoefficient { get; set; } = 0.35f;
 
+        /// <summary>Proportional path correction gain for lateral wind drift (1/s).</summary>
+        public float WindPathCorrectionGain { get; set; } = 2f;
+
         /// <summary>Lower clamp for the wind energy factor.</summary>
         public float WindFactorMin { get; set; } = 0.5f;
 
@@ -95,7 +99,7 @@ namespace AirSketch.Sim.Scoring
         // ── Weather presets ───────────────────────────────────────────────────
 
         /// <summary>
-        /// Immutable weather preset data (W and m_weather).
+        /// Immutable weather preset data (energy and deterministic drift parameters).
         /// </summary>
         public readonly struct WeatherPreset
         {
@@ -105,10 +109,32 @@ namespace AirSketch.Sim.Scoring
             /// <summary>Energy multiplier applied to every segment (m_weather).</summary>
             public readonly float EnergyMultiplier;
 
-            public WeatherPreset(float windStrength, float energyMultiplier)
+            /// <summary>Wind speed for lateral drift (cells/s).</summary>
+            public readonly float WindSpeed;
+
+            /// <summary>Unit vector pointing in the direction of drift wind.</summary>
+            public readonly Vec2 WindDirection;
+
+            /// <summary>Peak additive gust speed (cells/s).</summary>
+            public readonly float GustAmplitude;
+
+            /// <summary>Duration of one deterministic gust cycle (seconds).</summary>
+            public readonly float GustPeriod;
+
+            public WeatherPreset(
+                float windStrength,
+                float energyMultiplier,
+                float windSpeed = 0f,
+                Vec2 windDirection = default,
+                float gustAmplitude = 0f,
+                float gustPeriod = 0f)
             {
                 WindStrength      = windStrength;
                 EnergyMultiplier  = energyMultiplier;
+                WindSpeed = windSpeed;
+                WindDirection = windDirection;
+                GustAmplitude = gustAmplitude;
+                GustPeriod = gustPeriod;
             }
         }
 
@@ -118,11 +144,14 @@ namespace AirSketch.Sim.Scoring
         public static readonly IReadOnlyDictionary<string, WeatherPreset> WeatherPresets
             = new Dictionary<string, WeatherPreset>(System.StringComparer.OrdinalIgnoreCase)
         {
+            { "calm",   new WeatherPreset(0.00f, 1.00f) },
             { "clear",  new WeatherPreset(0.00f, 1.00f) },
-            { "breeze", new WeatherPreset(0.25f, 1.00f) },
-            { "wind",   new WeatherPreset(0.50f, 1.05f) },
-            { "rain",   new WeatherPreset(0.30f, 1.15f) },
-            { "storm",  new WeatherPreset(0.80f, 1.30f) },
+            { "breezy", new WeatherPreset(0.25f, 1.00f, 0.15f, Vec2.Up, 0.04f, 4f) },
+            { "breeze", new WeatherPreset(0.25f, 1.00f, 0.15f, Vec2.Up, 0.04f, 4f) },
+            { "windy",  new WeatherPreset(0.50f, 1.05f, 0.30f, Vec2.Up, 0.08f, 2.8f) },
+            { "wind",   new WeatherPreset(0.50f, 1.05f, 0.30f, Vec2.Up, 0.08f, 2.8f) },
+            { "rain",   new WeatherPreset(0.30f, 1.15f, 0.22f, Vec2.Up, 0.07f, 3.2f) },
+            { "storm",  new WeatherPreset(0.80f, 1.30f, 0.55f, Vec2.Up, 0.15f, 1.8f) },
         };
 
         /// <summary>

@@ -76,19 +76,29 @@ namespace AirSketch.Tests.EditMode
                 if (run == 0)
                 {
                     baselineScore = score;
-                    Assert.That(score.AnyFailure, Is.False, $"Level {spec.Id} reference path failed");
-                    // Multi-drone reference paths may incur small congestion if routes share a block;
-                    // single-drone levels have 0 congestion and exact 1.0 cost.
-                    if (spec.Params.Drones == 1)
+                    if (spec.Id == 5)
                     {
-                        Assert.That(score.CostLevel, Is.EqualTo(1.0f).Within(0.02f), $"Level {spec.Id} Cost_level");
-                        Assert.That(score.Efficiency, Is.EqualTo(100f).Within(2.0f), $"Level {spec.Id} Efficiency");
+                        Assert.That(score.AnyFailure, Is.True,
+                            "W1 wind drift is expected to push the level 5 reference route into a no-fly zone.");
+                        Assert.That(simResults[0].Status, Is.EqualTo(DroneStatus.Arrived));
+                        Assert.That(simResults[1].FailReason, Is.EqualTo(FailReason.NoFlyZone));
                     }
                     else
                     {
-                        Assert.That(score.Drones[0].CostDrone, Is.EqualTo(1.0f).Within(0.02f));
-                        Assert.That(score.Drones[1].CostDrone, Is.EqualTo(1.0f).Within(0.02f));
-                        Assert.That(score.Efficiency, Is.GreaterThan(80f));
+                        Assert.That(score.AnyFailure, Is.False, $"Level {spec.Id} reference path failed");
+                        // Multi-drone reference paths may incur small congestion if routes share a block;
+                        // single-drone levels have 0 congestion and exact 1.0 cost.
+                        if (spec.Params.Drones == 1)
+                        {
+                            Assert.That(score.CostLevel, Is.EqualTo(1.0f).Within(0.02f), $"Level {spec.Id} Cost_level");
+                            Assert.That(score.Efficiency, Is.EqualTo(100f).Within(2.0f), $"Level {spec.Id} Efficiency");
+                        }
+                        else
+                        {
+                            Assert.That(score.Drones[0].CostDrone, Is.EqualTo(1.0f).Within(0.02f));
+                            Assert.That(score.Drones[1].CostDrone, Is.EqualTo(1.0f).Within(0.02f));
+                            Assert.That(score.Efficiency, Is.GreaterThan(80f));
+                        }
                     }
                 }
                 else

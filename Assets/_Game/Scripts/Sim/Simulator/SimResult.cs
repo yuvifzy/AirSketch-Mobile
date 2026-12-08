@@ -11,6 +11,7 @@ namespace AirSketch.Sim.Simulator
         public readonly float Energy;
         public readonly DroneStatus Status;
         public readonly FailReason FailReason;
+        public readonly float MaxDrift;
 
         public SimResult(
             float length,
@@ -18,7 +19,8 @@ namespace AirSketch.Sim.Simulator
             int turns,
             float energy,
             DroneStatus status,
-            FailReason failReason)
+            FailReason failReason,
+            float maxDrift = 0f)
         {
             Length = length;
             Time = time;
@@ -26,6 +28,7 @@ namespace AirSketch.Sim.Simulator
             Energy = energy;
             Status = status;
             FailReason = failReason;
+            MaxDrift = maxDrift;
         }
     }
 }

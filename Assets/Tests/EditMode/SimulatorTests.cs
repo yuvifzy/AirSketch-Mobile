@@ -15,6 +15,13 @@ namespace AirSketch.Tests.EditMode
         private const float Eps = 1e-3f;
 
         private static CityData MakeCity(Vec2 windDir, float windStrength, params DroneSpec[] drones)
+            => MakeCity(windDir, windStrength, 0, drones);
+
+        private static CityData MakeCity(
+            Vec2 windDir,
+            float windStrength,
+            int seed,
+            params DroneSpec[] drones)
         {
             return new CityData(
                 new GridPos(50, 50),
@@ -22,7 +29,8 @@ namespace AirSketch.Tests.EditMode
                 new List<NoFlyZone>(),
                 new List<DroneSpec>(drones),
                 windDir,
-                windStrength);
+                windStrength,
+                seed);
         }
 
         [Test]
@@ -50,6 +58,75 @@ namespace AirSketch.Tests.EditMode
             Assert.That(results[0].Turns, Is.EqualTo(0));
             Assert.That(results[0].Time, Is.EqualTo(2.5f).Within(Eps));
             Assert.That(results[0].Energy, Is.EqualTo(10f).Within(Eps));
+        }
+
+        [Test]
+        public void CalmWeather_PreservesPreDriftGoldenResult()
+        {
+            var physics = new PhysicsConfig();
+            var calm = PhysicsConfig.GetPreset("calm");
+            var city = MakeCity(Vec2.Right, calm.WindStrength, 73,
+                new DroneSpec(new Pad(new Vec2(5f, 5f)), new Pad(new Vec2(15f, 15f))));
+            var path = new List<Vec2>
+            {
+                new Vec2(5f, 5f),
+                new Vec2(15f, 5f),
+                new Vec2(15f, 15f),
+            };
+
+            SimResult result = new Simulator(
+                city,
+                new[] { path },
+                new[] { 100f },
+                new[] { 0f },
+                physics,
+                calm).RunToCompletion()[0];
+
+            Assert.That(result.Status, Is.EqualTo(DroneStatus.Arrived));
+            Assert.That(result.Length, Is.EqualTo(20f).Within(Eps));
+            Assert.That(result.Time, Is.EqualTo(5.25f).Within(Eps));
+            Assert.That(result.Turns, Is.EqualTo(1));
+            Assert.That(result.Energy, Is.EqualTo(21.5f).Within(Eps));
+            Assert.That(result.MaxDrift, Is.EqualTo(0f));
+        }
+
+        [Test]
+        public void SameLevelSeed_ProducesIdenticalDrift()
+        {
+            var physics = new PhysicsConfig();
+            var storm = PhysicsConfig.GetPreset("storm");
+            var drone = new DroneSpec(new Pad(new Vec2(5f, 5f)), new Pad(new Vec2(45f, 5f)));
+            var path = new List<Vec2> { new Vec2(5f, 5f), new Vec2(45f, 5f) };
+            var cityA = MakeCity(Vec2.Right, storm.WindStrength, 9876, drone);
+            var cityB = MakeCity(Vec2.Right, storm.WindStrength, 9876, drone);
+
+            SimResult a = new Simulator(
+                cityA, new[] { path }, new[] { 200f }, new[] { 0f }, physics, storm)
+                .RunToCompletion()[0];
+            SimResult b = new Simulator(
+                cityB, new[] { path }, new[] { 200f }, new[] { 0f }, physics, storm)
+                .RunToCompletion()[0];
+
+            Assert.That(a.MaxDrift, Is.EqualTo(b.MaxDrift));
+            Assert.That(a.Status, Is.EqualTo(b.Status));
+        }
+
+        [Test]
+        public void StrongerWeather_PresetProducesMoreBoundedDrift()
+        {
+            var physics = new PhysicsConfig();
+            var path = new List<Vec2> { new Vec2(5f, 5f), new Vec2(45f, 5f) };
+            var drone = new DroneSpec(new Pad(path[0]), new Pad(path[path.Count - 1]));
+            float calm = RunDrift("calm", path, drone, physics);
+            float breezy = RunDrift("breezy", path, drone, physics);
+            float windy = RunDrift("windy", path, drone, physics);
+            float storm = RunDrift("storm", path, drone, physics);
+
+            Assert.That(calm, Is.EqualTo(0f));
+            Assert.That(breezy, Is.GreaterThan(calm));
+            Assert.That(windy, Is.GreaterThan(breezy));
+            Assert.That(storm, Is.GreaterThan(windy));
+            Assert.That(storm, Is.LessThan(2f));
         }
 
         [Test]
@@ -217,6 +294,19 @@ namespace AirSketch.Tests.EditMode
             long after = GC.GetAllocatedBytesForCurrentThread();
 
             Assert.That(after - before, Is.EqualTo(0));
+        }
+
+        private static float RunDrift(
+            string presetName,
+            IReadOnlyList<Vec2> path,
+            DroneSpec drone,
+            PhysicsConfig physics)
+        {
+            PhysicsConfig.WeatherPreset weather = PhysicsConfig.GetPreset(presetName);
+            var city = MakeCity(Vec2.Right, weather.WindStrength, 9876, drone);
+            return new Simulator(
+                city, new[] { path }, new[] { 200f }, new[] { 0f }, physics, weather)
+                .RunToCompletion()[0].MaxDrift;
         }
     }
 }

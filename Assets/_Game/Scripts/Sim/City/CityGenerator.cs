@@ -41,7 +41,7 @@ namespace AirSketch.Sim.City
             for (int attempt = 0; attempt < retries; attempt++)
             {
                 Rng attemptRng = rootRng.Fork(attempt);
-                CityData candidate = TryGenerateCity(genParams, overlay, minStep, maxStep, attemptRng);
+                CityData candidate = TryGenerateCity(genParams, overlay, minStep, maxStep, attemptRng, seed);
                 if (candidate != null && ValidateCity(candidate, genParams, physics))
                     return candidate;
             }
@@ -102,7 +102,8 @@ namespace AirSketch.Sim.City
             LandmarkOverlay overlay,
             float minStreetStep,
             float maxStreetStep,
-            Rng rng)
+            Rng rng,
+            int levelSeed)
         {
             int width = genParams.MapSize.X;
             int height = genParams.MapSize.Y;
@@ -135,7 +136,8 @@ namespace AirSketch.Sim.City
                 zones,
                 new List<DroneSpec>(genParams.Drones),
                 genParams.WindDirection,
-                genParams.WindStrength);
+                genParams.WindStrength,
+                levelSeed);
             var prelimGrid = new HazardGrid(prelimCity);
 
             List<DroneSpec> drones = PlaceDronePads(
@@ -151,7 +153,8 @@ namespace AirSketch.Sim.City
                 zones,
                 drones,
                 genParams.WindDirection,
-                genParams.WindStrength);
+                genParams.WindStrength,
+                levelSeed);
         }
 
         private static List<float> BuildStreetLines(

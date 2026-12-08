@@ -14,6 +14,7 @@ namespace AirSketch.Sim.City
         public readonly List<DroneSpec> Drones;
         public readonly Vec2 WindDirection;
         public readonly float WindStrength;
+        public readonly int Seed;
 
         public CityData(
             GridPos mapSize,
@@ -21,7 +22,8 @@ namespace AirSketch.Sim.City
             List<NoFlyZone> zones,
             List<DroneSpec> drones,
             Vec2 windDirection,
-            float windStrength)
+            float windStrength,
+            int seed = 0)
         {
             MapSize = mapSize;
             Buildings = buildings;
@@ -29,6 +31,7 @@ namespace AirSketch.Sim.City
             Drones = drones;
             WindDirection = windDirection;
             WindStrength = windStrength;
+            Seed = seed;
         }
     }
 }

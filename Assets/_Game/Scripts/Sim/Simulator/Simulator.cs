@@ -23,6 +23,10 @@ namespace AirSketch.Sim.Simulator
         private readonly Vec2 _windUnit;
         private readonly float _windStrength;
         private readonly float _weatherMultiplier;
+        private readonly Vec2 _driftWindUnit;
+        private readonly float _driftWindSpeed;
+        private readonly float _gustAmplitude;
+        private readonly float _gustPeriod;
         private readonly DroneState[] _drones;
         private readonly SimResult[] _results;
         private readonly List<SimEvent> _events;
@@ -46,7 +50,9 @@ namespace AirSketch.Sim.Simulator
             PhysicsConfig physics,
             PhysicsConfig.WeatherPreset weather)
             : this(city, polylines, batteryCapacities, launchDelays, physics,
-                   weather.WindStrength, weather.EnergyMultiplier)
+                   weather.WindStrength, weather.EnergyMultiplier,
+                   weather.WindSpeed, weather.WindDirection,
+                   weather.GustAmplitude, weather.GustPeriod)
         {
         }
 
@@ -58,6 +64,23 @@ namespace AirSketch.Sim.Simulator
             PhysicsConfig physics,
             float windStrength,
             float weatherMultiplier)
+            : this(city, polylines, batteryCapacities, launchDelays, physics,
+                   windStrength, weatherMultiplier, 0f, Vec2.Zero, 0f, 0f)
+        {
+        }
+
+        private Simulator(
+            CityData city,
+            IReadOnlyList<IReadOnlyList<Vec2>> polylines,
+            IReadOnlyList<float> batteryCapacities,
+            IReadOnlyList<float> launchDelays,
+            PhysicsConfig physics,
+            float windStrength,
+            float weatherMultiplier,
+            float driftWindSpeed,
+            Vec2 driftWindDirection,
+            float gustAmplitude,
+            float gustPeriod)
         {
             if (city == null) throw new ArgumentNullException(nameof(city));
             if (polylines == null) throw new ArgumentNullException(nameof(polylines));
@@ -78,6 +101,12 @@ namespace AirSketch.Sim.Simulator
                 : Vec2.Zero;
             _windStrength = windStrength;
             _weatherMultiplier = weatherMultiplier;
+            _driftWindUnit = driftWindDirection.LengthSq > 1e-10f
+                ? driftWindDirection.Normalized
+                : Vec2.Zero;
+            _driftWindSpeed = driftWindSpeed;
+            _gustAmplitude = gustAmplitude;
+            _gustPeriod = gustPeriod;
 
             _drones = new DroneState[count];
             _results = new SimResult[count];
@@ -87,7 +116,9 @@ namespace AirSketch.Sim.Simulator
             for (int i = 0; i < count; i++)
             {
                 float delay = launchDelays != null ? launchDelays[i] : 0f;
-                _drones[i] = new DroneState(polylines[i], batteryCapacities[i], delay);
+                var gustRng = new Rng((ulong)(uint)city.Seed, (ulong)i);
+                float gustPhase = gustPeriod > 0f ? gustRng.NextFloat(0f, gustPeriod) : 0f;
+                _drones[i] = new DroneState(polylines[i], batteryCapacities[i], delay, gustPhase);
             }
 
             _pathCongested = PrecomputePathProximityCongestion(_drones, _physics);
@@ -144,7 +175,8 @@ namespace AirSketch.Sim.Simulator
                 d.TurnCount,
                 d.EnergyUsed,
                 d.Status,
-                d.FailReason);
+                d.FailReason,
+                d.MaxDrift);
         }
 
         private void StepDrone(int droneId, DroneState d, float dt)
@@ -182,6 +214,12 @@ namespace AirSketch.Sim.Simulator
                     float pause = remDt < d.TurnPauseRemaining ? remDt : d.TurnPauseRemaining;
                     d.TurnPauseRemaining -= pause;
                     d.AirborneTime += pause;
+                    DroneState.Segment pausedSegment = d.Segments[d.SegIndex];
+                    UpdatePositionWithDrift(
+                        d,
+                        pausedSegment,
+                        pausedSegment.Start + pausedSegment.Dir * d.SegProgress,
+                        pause);
                     remDt -= pause;
                     continue;
                 }
@@ -199,7 +237,11 @@ namespace AirSketch.Sim.Simulator
 
                 d.EnergyUsed += PathMetrics.SegmentEnergy(
                     seg.Dir, move, _physics, _windUnit, _windStrength, _weatherMultiplier);
-                d.Position = seg.Start + seg.Dir * d.SegProgress;
+                UpdatePositionWithDrift(
+                    d,
+                    seg,
+                    seg.Start + seg.Dir * d.SegProgress,
+                    moveDt);
                 d.Heading = seg.Dir;
 
                 UpdateBattery(d);
@@ -216,7 +258,7 @@ namespace AirSketch.Sim.Simulator
 
                 if (segDone)
                 {
-                    d.Position = seg.End;
+                    d.Position = seg.End + d.DriftOffset;
                     if (isLastSeg)
                     {
                         d.Status = DroneStatus.Arrived;
@@ -245,6 +287,59 @@ namespace AirSketch.Sim.Simulator
                     }
                 }
             }
+        }
+
+        private void UpdatePositionWithDrift(
+            DroneState drone,
+            DroneState.Segment segment,
+            Vec2 pathPosition,
+            float dt)
+        {
+            if (dt <= 0f || _driftWindSpeed <= 0f && _gustAmplitude <= 0f || _driftWindUnit == Vec2.Zero)
+            {
+                drone.Position = pathPosition;
+                return;
+            }
+
+            Vec2 lateral = new Vec2(-segment.Dir.Y, segment.Dir.X);
+            float gust = 0f;
+            if (_gustAmplitude > 0f && _gustPeriod > 0f)
+            {
+                float phase = 2f * MathF.PI * ((ElapsedTime + drone.GustPhase) / _gustPeriod);
+                gust = _gustAmplitude * MathF.Sin(phase);
+            }
+
+            float lateralSpeed = Vec2.Dot(_driftWindUnit, lateral) * (_driftWindSpeed + gust);
+            drone.DriftOffset += lateral * (lateralSpeed * dt);
+            float correction = MathF.Exp(-_physics.WindPathCorrectionGain * dt);
+            drone.DriftOffset *= correction;
+            drone.Position = pathPosition + drone.DriftOffset;
+
+            if (drone.DriftOffset.Length > drone.MaxDrift)
+            {
+                float drift = DistanceToDrawnPath(drone, drone.Position);
+                if (drift > drone.MaxDrift)
+                    drone.MaxDrift = drift;
+            }
+        }
+
+        private static float DistanceToDrawnPath(DroneState drone, Vec2 position)
+        {
+            float minDistanceSq = float.MaxValue;
+            for (int i = 0; i < drone.Segments.Length; i++)
+            {
+                DroneState.Segment segment = drone.Segments[i];
+                float projection = Vec2.Dot(position - segment.Start, segment.Dir);
+                if (projection < 0f) projection = 0f;
+                if (projection > segment.Length) projection = segment.Length;
+
+                Vec2 closestPoint = segment.Start + segment.Dir * projection;
+                float distanceSq = (position - closestPoint).LengthSq;
+                if (distanceSq < minDistanceSq)
+                    minDistanceSq = distanceSq;
+            }
+
+            return minDistanceSq < float.MaxValue ? MathF.Sqrt(minDistanceSq) : 0f;
         }
 
         private void EvaluateHazardsAndPairs()

@@ -35,7 +35,10 @@ namespace AirSketch.Sim.Simulator
 
         public float DistanceTravelled { get; internal set; }
         public Vec2 Position { get; internal set; }
+        public float MaxDrift { get; internal set; }
         public Vec2 Heading { get; internal set; }
+        internal Vec2 DriftOffset;
+        internal float GustPhase;
         public float EnergyUsed { get; internal set; }
         public float BatteryFraction { get; internal set; }
         public float AirborneTime { get; internal set; }
@@ -49,7 +52,11 @@ namespace AirSketch.Sim.Simulator
         internal float TurnPauseRemaining;
         internal bool InHazardNearMiss;
 
-        public DroneState(IReadOnlyList<Vec2> polyline, float batteryCapacity, float launchDelay)
+        public DroneState(
+            IReadOnlyList<Vec2> polyline,
+            float batteryCapacity,
+            float launchDelay,
+            float gustPhase = 0f)
         {
             if (polyline == null || polyline.Count == 0)
                 throw new ArgumentException("Drone polyline must have at least 1 point.", nameof(polyline));
@@ -57,6 +64,7 @@ namespace AirSketch.Sim.Simulator
             Polyline = polyline;
             BatteryCapacity = batteryCapacity;
             LaunchDelay = launchDelay < 0f ? 0f : launchDelay > 5f ? 5f : launchDelay;
+            GustPhase = gustPhase;
 
             Segments = BuildSegments(polyline);
             Reset();
@@ -65,6 +73,8 @@ namespace AirSketch.Sim.Simulator
         internal void Reset()
         {
             DistanceTravelled = 0f;
+            MaxDrift = 0f;
+            DriftOffset = Vec2.Zero;
             EnergyUsed = 0f;
             BatteryFraction = BatteryCapacity > 0f ? 1f : 0f;
             AirborneTime = 0f;

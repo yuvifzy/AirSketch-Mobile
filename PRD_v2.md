@@ -23,7 +23,7 @@ Air Sketch is a gamified Android app where the player designs flight paths for 1
 - 3D altitude layers (planned for later).
 - Accounts, leaderboards, online features.
 - iOS support.
-- Variable-speed flight dynamics or drone drift physics.
+- Variable-speed flight dynamics; wind never changes the fixed cruise speed.
 
 ## 3. Audience and demo
 
@@ -87,14 +87,14 @@ Efficiency = 100 × min(1, 1 / Cost_level)       (0 if any fail condition)
 
 ## 6. Simulation
 
-- Drones fly at **one fixed speed** (4 cells/s) along the drawn path. Each turn costs a constant 0.25 s. Wind does **not** change speed or push drones off their path.
-- The simulation is deterministic: fixed timestep, seeded random numbers, no dependence on frame rate. The same path on the same level always gives the same result.
+- Drones fly at **one fixed speed** (4 cells/s). Each turn costs a constant 0.25 s. Weather can push a drone laterally off the drawn path; a proportional path correction pulls it back. Calm has exactly zero drift. Collision and near-miss checks use the displaced position, and results report the largest distance from the drawn path (`MaxDrift`).
+- The simulation is deterministic: fixed timestep (0.02 s), PCG32 gust phase seeded from the level seed, and no dependence on frame rate. The same path on the same level always gives the same result.
 - **Collisions:** drone vs drone (centres closer than 0.8 cell), drone vs building, drone vs no-fly zone. Hazard lookups use a spatial grid.
 - **Near-misses:** coming within a safety margin of a hazard (0.6 cell) or within 2 cells of another drone. Each entry counts once.
 - **Congestion:** measured both as too many drones in one area (two or more drones in the same 8×8-cell block) and too many drones sharing one path segment (paths within 1.5 cells for more than 5 cells). `congestionIndex` is the fraction of flight time this holds, from 0 to 1.
 - **Energy:** per segment, `1.0 × distance × wind factor × weather multiplier`, plus `1.5 × (turn angle ÷ 90°)` per turn.
-- **Wind:** wind has a fixed direction per level and a strength W from 0 to 1. For a segment, the tailwind component τ runs from +1 (pure tailwind) to −1 (pure headwind). Wind factor = `clamp(1 − 0.35 · W · τ, 0.5, 1.6)`, so headwinds cost more energy and tailwinds cost less.
-- **Weather presets (energy only):** clear (W 0, ×1.00), breeze (0.25, ×1.00), wind (0.5, ×1.05), rain (0.3, ×1.15), storm (0.8, ×1.30). Weather is also shown visually (rain particles, wind arrow).
+- **Wind energy:** wind has a fixed direction per level and a strength W from 0 to 1. For a segment, the tailwind component τ runs from +1 (pure tailwind) to −1 (pure headwind). Wind factor = `clamp(1 − 0.35 · W · τ, 0.5, 1.6)`, so headwinds cost more energy and tailwinds cost less. This energy formula is unchanged by W1.
+- **Weather presets:** presets retain their energy values and add deterministic lateral wind speed, direction, gust amplitude and period. Gusts use the level-seeded PCG32 stream; Calm/clear has zero speed and gust amplitude. Wind changes energy and lateral position, never cruise speed. Weather is also shown visually (rain particles, wind arrow).
 - **Launch delay (should have):** on multi-drone levels each drone can wait 0 to 5 seconds before launching. Flight time counts airborne time only, so delay is a free strategic tool for avoiding conflicts.
 - **Live feedback:** warnings, path colours and metrics while drawing are computed by the **same simulation rules** as the full run. The neural network only adds the predicted efficiency and failure risk (section 8). The final score is always the exact simulated score.
 
@@ -211,7 +211,7 @@ Efficiency = 100 × min(1, 1 / Cost_level)       (0 if any fail condition)
 
 | Topic | v1 PRD | Blueprint | v2 decision and reason |
 | --- | --- | --- | --- |
-| Wind effect | Energy only, set speeds | Changed ground speed and added sideways drift | **Energy only.** Matches "set speeds", keeps the simulation simple and the ML features stable |
+| Wind effect | Energy only, set speeds | Changed ground speed and added sideways drift | **W1 update:** fixed cruise speed and energy formula are retained; weather presets add deterministic lateral drift, with Calm at exactly zero |
 | Five-level cut | Levels 1 to 5 | Levels 1, 2, 4, 7, 10 | **Levels 1 to 5**, with Level 5 using the New York layout in the cut build |
 | Live feedback | Same rules as full simulation | Neural network drove the meter | **Same rules for everything; the network adds a prediction** |
 | Efficiency reference | "Best-known cost" | Fixed A\* cost | **Fixed A\* reference**, capped at 100, with a badge for beating it |

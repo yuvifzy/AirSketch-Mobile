@@ -259,7 +259,7 @@ All speeds are **fixed** (no variable-speed dynamics).
 | `e_d` | Energy per cell flown | 1.0 unit |
 | `e_t` | Energy per 90° of turning | 1.5 units |
 
-### 7.2 Wind (affects energy only)
+### 7.2 Wind energy
 Wind has a fixed direction (unit vector `w`) per level and strength `W ∈ [0,1]`.
 For a segment with heading `h`, the **tailwind component** is `τ = h · w` (+1 pure tailwind, −1 pure headwind).
 
@@ -267,19 +267,21 @@ For a segment with heading `h`, the **tailwind component** is `τ = h · w` (+1 
 - Energy factor: `f_wind = clamp(1 − 0.35 · W · τ, 0.5, 1.6)` (headwind costs more, tailwind less)
 - Segment energy: `e_d · d · f_wind · m_weather`
 
-### 7.3 No drift
-The drone follows the drawn line exactly: no sideways gust drift and no speed variation. This keeps the simulation deterministic, keeps the ML feature set stable, and follows the PRD rule of set speeds. The player still learns the wind lesson through energy: routes that fly into a headwind drain the battery faster. A purely visual wind-streak effect is allowed, but it must not change the simulation.
+### 7.3 Deterministic lateral drift
+Weather adds a lateral wind disturbance, and a proportional correction pulls the drone toward the current point on its drawn path. The path follower still advances at fixed speed; lateral position does not change scored path length, cruise time, or energy accounting.
 
-### 7.4 Weather presets (energy only)
-| Preset | Wind `W` | Energy multiplier `m_weather` |
-|---|---|---|
-| clear | 0.0 | 1.00 |
-| breeze | 0.25 | 1.00 |
-| wind | 0.5 | 1.05 |
-| rain | 0.3 | 1.15 |
-| storm | 0.8 | 1.30 |
+The simulation uses the fixed timestep `dt = 0.02 s`. Gust phase comes from PCG32 seeded by the level seed, so identical level/path inputs produce identical drift. Calm has exactly zero drift. Collision and near-miss checks use the displaced position; each result records `MaxDrift`, the greatest distance from the drawn polyline. The proportional correction gain is `2 s⁻¹` in `PhysicsConfig`.
 
-Visuals: rain particles (capped), wind arrow + streaks on the HUD, darker tint for storm. These are cosmetic; only `W`, the wind direction and `m_weather` affect the simulation.
+### 7.4 Weather presets
+| Preset | Wind `W` | Energy multiplier `m_weather` | Drift speed (cells/s) | Drift direction | Gust amplitude (cells/s) | Gust period (s) |
+|---|---:|---:|---:|---|---:|---:|
+| Calm (`clear`) | 0.0 | 1.00 | 0.00 | — | 0.00 | — |
+| Breezy (`breeze`) | 0.25 | 1.00 | 0.15 | (0, 1) | 0.04 | 4.0 |
+| Windy (`wind`) | 0.5 | 1.05 | 0.30 | (0, 1) | 0.08 | 2.8 |
+| Rain | 0.3 | 1.15 | 0.22 | (0, 1) | 0.07 | 3.2 |
+| Storm | 0.8 | 1.30 | 0.55 | (0, 1) | 0.15 | 1.8 |
+
+Drift direction is specified by the weather preset; the level wind direction and `W` continue to determine the existing energy effect. Visuals include rain particles (capped), a wind arrow + streaks on the HUD, and a darker tint for storm.
 
 ### 7.5 Turn energy
 Each polyline vertex with turn angle `θ > 25°` counts as a **turn** (`N += 1`) and costs `e_t · (θ / 90°)` energy and `t_turn` seconds.
@@ -519,7 +521,7 @@ Splash → Home ──► Level Select ──► Level Briefing ──► Gamepl
 
 ## 14. Testing and development without relying on the phone
 
-- **Sim core:** EditMode tests (A\* correctness, collision, cost formula, wind, near-miss counting, determinism: same seed → same result).
+- **Sim core:** EditMode tests (A\* correctness, collision, cost formula, wind, near-miss counting, Calm golden output, MaxDrift bounds and ordering, determinism: same seed → same result).
 - **Headless data generation:** Unity batch-mode script exporting CSV for training.
 - **2D mode:** play inside the Unity Editor (mouse = finger) and in the Android Emulator for UI sanity.
 - **AR:** use the AR Foundation **XR Simulation** in the Editor for plane detection logic; confirm on the real phone (emulators are unreliable for AR). Check ARCore support for the specific Nothing Phone model early and ensure *Google Play Services for AR* is installed.
@@ -555,5 +557,5 @@ Splash → Home ──► Level Select ──► Level Briefing ──► Gamepl
 - When generating Unity-specific steps (scene setup, AR session config, build settings), give **numbered editor click-paths** because they cannot be done by script alone.
 - Add or update tests with every change to Sim code.
 - Do not add dependencies, network access, or permissions without asking.
-- The v2 PRD is the source of truth for scope, wind rules (energy only, fixed speed) and level data.
+- The v2 PRD is the source of truth for scope, fixed cruise speed, seeded weather drift and level data.
 - If something here is ambiguous, ask one concise question before building.
