@@ -112,6 +112,46 @@ namespace AirSketch.Tests.EditMode
         }
 
         [Test]
+        public void WindMargins_CoverMeasuredDriftOnOpenStraightPath()
+        {
+            string[] presetNames = { "calm", "breezy", "windy", "rain", "storm" };
+            var path = new List<Vec2> { new Vec2(10f, 50f), new Vec2(90f, 50f) };
+            var drone = new DroneSpec(new Pad(path[0]), new Pad(path[1]));
+            var physics = new PhysicsConfig();
+            const float CalibrationMultiplier = 1.1f;
+            const float CalibrationTolerance = 0.005f;
+
+            for (int i = 0; i < presetNames.Length; i++)
+            {
+                PhysicsConfig.WeatherPreset weather = PhysicsConfig.GetPreset(presetNames[i]);
+                var city = new CityData(
+                    new GridPos(100, 100),
+                    new List<RectF>(),
+                    new List<NoFlyZone>(),
+                    new List<DroneSpec> { drone },
+                    Vec2.Right,
+                    weather.WindStrength,
+                    seed: 2026);
+                SimResult result = new Simulator(
+                    city, new[] { path }, new[] { 1000f }, new[] { 0f }, physics, weather)
+                    .RunToCompletion()[0];
+                float margin = PhysicsConfig.WindMargin(weather);
+
+                Assert.That(margin, Is.GreaterThanOrEqualTo(result.MaxDrift), presetNames[i]);
+                if (result.MaxDrift == 0f)
+                {
+                    Assert.That(margin, Is.EqualTo(PhysicsConfig.CalmWindMargin));
+                    continue;
+                }
+
+                Assert.That(
+                    margin / result.MaxDrift,
+                    Is.EqualTo(CalibrationMultiplier).Within(CalibrationTolerance),
+                    presetNames[i]);
+            }
+        }
+
+        [Test]
         public void StrongerWeather_PresetProducesMoreBoundedDrift()
         {
             var physics = new PhysicsConfig();

@@ -70,6 +70,15 @@ namespace AirSketch.Sim.Scoring
         /// <summary>Upper clamp for the wind energy factor.</summary>
         public float WindFactorMax { get; set; } = 1.6f;
 
+        public const float CalmWindMargin = 0f;
+        public const float BreezyWindMargin = 0.098f;
+        public const float WindyWindMargin = 0.191f;
+        public const float RainWindMargin = 0.146f;
+        public const float StormWindMargin = 0.337f;
+
+        /// <summary>Returns the calibrated obstacle margin for a weather preset.</summary>
+        public static float WindMargin(WeatherPreset weather) => weather.ReferenceWindMargin;
+
         /// <summary>
         /// Compute the wind energy factor for a segment.
         /// τ = tailwind component ∈ [-1, +1] (+1 = pure tailwind, -1 = pure headwind).
@@ -121,13 +130,16 @@ namespace AirSketch.Sim.Scoring
             /// <summary>Duration of one deterministic gust cycle (seconds).</summary>
             public readonly float GustPeriod;
 
+            internal readonly float ReferenceWindMargin;
+
             public WeatherPreset(
                 float windStrength,
                 float energyMultiplier,
                 float windSpeed = 0f,
                 Vec2 windDirection = default,
                 float gustAmplitude = 0f,
-                float gustPeriod = 0f)
+                float gustPeriod = 0f,
+                float referenceWindMargin = 0f)
             {
                 WindStrength      = windStrength;
                 EnergyMultiplier  = energyMultiplier;
@@ -135,6 +147,7 @@ namespace AirSketch.Sim.Scoring
                 WindDirection = windDirection;
                 GustAmplitude = gustAmplitude;
                 GustPeriod = gustPeriod;
+                ReferenceWindMargin = referenceWindMargin;
             }
         }
 
@@ -144,14 +157,14 @@ namespace AirSketch.Sim.Scoring
         public static readonly IReadOnlyDictionary<string, WeatherPreset> WeatherPresets
             = new Dictionary<string, WeatherPreset>(System.StringComparer.OrdinalIgnoreCase)
         {
-            { "calm",   new WeatherPreset(0.00f, 1.00f) },
-            { "clear",  new WeatherPreset(0.00f, 1.00f) },
-            { "breezy", new WeatherPreset(0.25f, 1.00f, 0.15f, Vec2.Up, 0.04f, 4f) },
-            { "breeze", new WeatherPreset(0.25f, 1.00f, 0.15f, Vec2.Up, 0.04f, 4f) },
-            { "windy",  new WeatherPreset(0.50f, 1.05f, 0.30f, Vec2.Up, 0.08f, 2.8f) },
-            { "wind",   new WeatherPreset(0.50f, 1.05f, 0.30f, Vec2.Up, 0.08f, 2.8f) },
-            { "rain",   new WeatherPreset(0.30f, 1.15f, 0.22f, Vec2.Up, 0.07f, 3.2f) },
-            { "storm",  new WeatherPreset(0.80f, 1.30f, 0.55f, Vec2.Up, 0.15f, 1.8f) },
+            { "calm",   new WeatherPreset(0.00f, 1.00f, referenceWindMargin: CalmWindMargin) },
+            { "clear",  new WeatherPreset(0.00f, 1.00f, referenceWindMargin: CalmWindMargin) },
+            { "breezy", new WeatherPreset(0.25f, 1.00f, 0.15f, Vec2.Up, 0.04f, 4f, BreezyWindMargin) },
+            { "breeze", new WeatherPreset(0.25f, 1.00f, 0.15f, Vec2.Up, 0.04f, 4f, BreezyWindMargin) },
+            { "windy",  new WeatherPreset(0.50f, 1.05f, 0.30f, Vec2.Up, 0.08f, 2.8f, WindyWindMargin) },
+            { "wind",   new WeatherPreset(0.50f, 1.05f, 0.30f, Vec2.Up, 0.08f, 2.8f, WindyWindMargin) },
+            { "rain",   new WeatherPreset(0.30f, 1.15f, 0.22f, Vec2.Up, 0.07f, 3.2f, RainWindMargin) },
+            { "storm",  new WeatherPreset(0.80f, 1.30f, 0.55f, Vec2.Up, 0.15f, 1.8f, StormWindMargin) },
         };
 
         /// <summary>

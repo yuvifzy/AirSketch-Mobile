@@ -41,12 +41,15 @@ namespace AirSketch.Sim.Pathing
     {
         private readonly DroneReferenceMetrics[] _drones;
 
-        private ReferenceMetrics(DroneReferenceMetrics[] drones)
+        private ReferenceMetrics(DroneReferenceMetrics[] drones, float usedWindMargin)
         {
             _drones = drones;
+            UsedWindMargin = usedWindMargin;
         }
 
         public int Count => _drones.Length;
+
+        public float UsedWindMargin { get; }
 
         public DroneReferenceMetrics this[int droneIndex] => _drones[droneIndex];
 
@@ -58,7 +61,14 @@ namespace AirSketch.Sim.Pathing
             PhysicsConfig physics,
             PhysicsConfig.WeatherPreset weather,
             float safetyMargin = 0.4f)
-            => Compute(city, physics, weather.WindStrength, weather.EnergyMultiplier, safetyMargin);
+            => ComputeCore(
+                city,
+                physics,
+                weather.WindStrength,
+                weather.EnergyMultiplier,
+                safetyMargin,
+                true,
+                weather);
 
         /// <summary>
         /// Compute and cache reference metrics for all drones in <paramref name="city"/>.
@@ -69,6 +79,23 @@ namespace AirSketch.Sim.Pathing
             float windStrength,
             float weatherMultiplier,
             float safetyMargin = 0.4f)
+            => ComputeCore(
+                city,
+                physics,
+                windStrength,
+                weatherMultiplier,
+                safetyMargin,
+                false,
+                default);
+
+        private static ReferenceMetrics ComputeCore(
+            CityData city,
+            PhysicsConfig physics,
+            float windStrength,
+            float weatherMultiplier,
+            float safetyMargin,
+            bool useWeatherMargin,
+            PhysicsConfig.WeatherPreset weather)
         {
             if (city == null) throw new ArgumentNullException(nameof(city));
             if (physics == null) throw new ArgumentNullException(nameof(physics));
@@ -76,9 +103,12 @@ namespace AirSketch.Sim.Pathing
             int count = city.Drones != null ? city.Drones.Count : 0;
             var results = new DroneReferenceMetrics[count];
             if (count == 0)
-                return new ReferenceMetrics(results);
+                return new ReferenceMetrics(results, 0f);
 
-            List<List<Vec2>> paths = PrioritisedPlanner.Plan(city, physics, safetyMargin);
+            float usedWindMargin = 0f;
+            List<List<Vec2>> paths = useWeatherMargin
+                ? PrioritisedPlanner.Plan(city, physics, safetyMargin, weather, out usedWindMargin)
+                : PrioritisedPlanner.Plan(city, physics, safetyMargin);
             if (paths == null || paths.Count != count)
                 throw new InvalidOperationException("PrioritisedPlanner could not find reference paths for all drones.");
 
@@ -91,7 +121,7 @@ namespace AirSketch.Sim.Pathing
                 results[i] = new DroneReferenceMetrics(m.Length, m.Time, m.Turns, m.Energy, path);
             }
 
-            return new ReferenceMetrics(results);
+            return new ReferenceMetrics(results, usedWindMargin);
         }
     }
 }

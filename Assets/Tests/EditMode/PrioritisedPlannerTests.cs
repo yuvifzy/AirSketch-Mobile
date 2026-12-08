@@ -11,6 +11,45 @@ namespace AirSketch.Tests.EditMode
     public class PrioritisedPlannerTests
     {
         private const float Dt = 0.02f;
+        private const float BaseClearance = 0.4f;
+        private const float ClearanceEpsilon = 1e-4f;
+
+        private static CityData MakeSingleDroneCity(
+            GridPos mapSize,
+            List<RectF> buildings,
+            Vec2 start,
+            Vec2 goal)
+        {
+            return new CityData(
+                mapSize,
+                buildings,
+                new List<NoFlyZone>(),
+                new List<DroneSpec> { new DroneSpec(new Pad(start), new Pad(goal)) },
+                Vec2.Right,
+                0f);
+        }
+
+        private static CityData MakeNarrowCorridorCity(float halfWidth)
+        {
+            const float centerY = 10.5f;
+            var buildings = new List<RectF>
+            {
+                new RectF(new Vec2(0f, 0f), new Vec2(30f, centerY - halfWidth)),
+                new RectF(new Vec2(0f, centerY + halfWidth), new Vec2(30f, 20f)),
+            };
+            return MakeSingleDroneCity(
+                new GridPos(30, 20),
+                buildings,
+                new Vec2(2.5f, centerY),
+                new Vec2(27.5f, centerY));
+        }
+
+        private static void AssertPathClear(HazardGrid grid, IReadOnlyList<Vec2> path, float clearance)
+        {
+            Assert.That(path, Is.Not.Null);
+            for (int i = 0; i < path.Count - 1; i++)
+                Assert.That(grid.SegmentIntersectsHazard(path[i], path[i + 1], clearance), Is.False);
+        }
 
         private static List<Vec2> SampleAtFixedDt(IReadOnlyList<Vec2> path, PhysicsConfig physics, float dt)
         {
@@ -219,6 +258,117 @@ namespace AirSketch.Tests.EditMode
 
             List<List<Vec2>> paths = PrioritisedPlanner.Plan(city, physics, safetyMargin: 0.3f);
             Assert.That(paths, Is.Null);
+        }
+
+        [Test]
+        public void ReferenceMetrics_CalmMatchesLegacyPlannerAndUsesZeroWindMargin()
+        {
+            var buildings = new List<RectF>
+            {
+                new RectF(new Vec2(8f, 4f), new Vec2(12f, 16f)),
+            };
+            var city = MakeSingleDroneCity(
+                new GridPos(24, 24),
+                buildings,
+                new Vec2(3.5f, 10.5f),
+                new Vec2(20.5f, 10.5f));
+            var physics = new PhysicsConfig();
+            List<List<Vec2>> legacy = PrioritisedPlanner.Plan(city, physics, BaseClearance);
+
+            ReferenceMetrics calm = ReferenceMetrics.Compute(
+                city, physics, PhysicsConfig.GetPreset("calm"), BaseClearance);
+
+            Assert.That(calm.UsedWindMargin, Is.EqualTo(PhysicsConfig.CalmWindMargin));
+            Assert.That(calm[0].Path.Count, Is.EqualTo(legacy[0].Count));
+            for (int i = 0; i < calm[0].Path.Count; i++)
+                Assert.That(calm[0].Path[i], Is.EqualTo(legacy[0][i]));
+        }
+
+        [Test]
+        public void ReferencePath_RespectsTheWeatherInflatedClearance()
+        {
+            var buildings = new List<RectF>
+            {
+                new RectF(new Vec2(18f, 5f), new Vec2(22f, 25f)),
+            };
+            var drones = new List<DroneSpec>
+            {
+                new DroneSpec(new Pad(new Vec2(4.5f, 15.5f)), new Pad(new Vec2(35.5f, 15.5f))),
+                new DroneSpec(new Pad(new Vec2(4.5f, 3.5f)), new Pad(new Vec2(35.5f, 3.5f))),
+            };
+            var city = new CityData(
+                new GridPos(40, 30),
+                buildings,
+                new List<NoFlyZone>(),
+                drones,
+                Vec2.Right,
+                0f);
+            var physics = new PhysicsConfig();
+            PhysicsConfig.WeatherPreset storm = PhysicsConfig.GetPreset("storm");
+
+            ReferenceMetrics references = ReferenceMetrics.Compute(
+                city, physics, storm, BaseClearance);
+            float requestedClearance = BaseClearance + PhysicsConfig.WindMargin(storm);
+
+            Assert.That(references.Count, Is.EqualTo(drones.Count));
+            Assert.That(
+                references.UsedWindMargin,
+                Is.EqualTo(PhysicsConfig.WindMargin(storm)).Within(ClearanceEpsilon));
+            var grid = new HazardGrid(city);
+            for (int i = 0; i < references.Count; i++)
+                AssertPathClear(grid, references[i].Path, requestedClearance);
+        }
+
+        [Test]
+        public void NarrowCorridor_FallsBackToHalfThenZeroAndReportsUsedMargin()
+        {
+            var physics = new PhysicsConfig();
+            PhysicsConfig.WeatherPreset windy = PhysicsConfig.GetPreset("windy");
+            float windMargin = PhysicsConfig.WindMargin(windy);
+
+            CityData halfMarginCity = MakeNarrowCorridorCity(0.55f);
+            ReferenceMetrics halfMarginReferences = ReferenceMetrics.Compute(
+                halfMarginCity, physics, windy, BaseClearance);
+            float halfWindMargin = windMargin * 0.5f;
+
+            Assert.That(halfMarginReferences.UsedWindMargin,
+                Is.EqualTo(halfWindMargin).Within(ClearanceEpsilon));
+            AssertPathClear(
+                new HazardGrid(halfMarginCity),
+                halfMarginReferences[0].Path,
+                BaseClearance + halfWindMargin);
+
+            CityData zeroMarginCity = MakeNarrowCorridorCity(0.47f);
+            ReferenceMetrics zeroMarginReferences = ReferenceMetrics.Compute(
+                zeroMarginCity, physics, windy, BaseClearance);
+
+            Assert.That(zeroMarginReferences.UsedWindMargin, Is.EqualTo(0f));
+            AssertPathClear(
+                new HazardGrid(zeroMarginCity),
+                zeroMarginReferences[0].Path,
+                BaseClearance);
+        }
+
+        [Test]
+        public void StrongerWeather_DoesNotProduceAShorterReferenceRouteOnSameMap()
+        {
+            var buildings = new List<RectF>
+            {
+                new RectF(new Vec2(12f, 5f), new Vec2(18f, 15f)),
+            };
+            var city = MakeSingleDroneCity(
+                new GridPos(30, 24),
+                buildings,
+                new Vec2(4.5f, 10.5f),
+                new Vec2(25.5f, 10.5f));
+            var physics = new PhysicsConfig();
+
+            ReferenceMetrics calm = ReferenceMetrics.Compute(
+                city, physics, PhysicsConfig.GetPreset("calm"), BaseClearance);
+            ReferenceMetrics storm = ReferenceMetrics.Compute(
+                city, physics, PhysicsConfig.GetPreset("storm"), BaseClearance);
+
+            Assert.That(storm[0].Length, Is.GreaterThanOrEqualTo(calm[0].Length - ClearanceEpsilon));
         }
     }
 }

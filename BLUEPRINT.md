@@ -283,6 +283,8 @@ The simulation uses the fixed timestep `dt = 0.02 s`. Gust phase comes from PCG3
 
 Drift direction is specified by the weather preset; the level wind direction and `W` continue to determine the existing energy effect. Visuals include rain particles (capped), a wind arrow + streaks on the HUD, and a darker tint for storm.
 
+Reference planning adds calibrated wind margins to the existing obstacle clearance: Calm 0, Breezy 0.098, Windy 0.191, Rain 0.146, Storm 0.337 cells. A* and PrioritisedPlanner use the same margin for all drones. If a complete prioritized plan cannot be found, planning retries with half the wind margin and then zero; `UsedWindMargin` records the successful wind-margin component. The existing safety clearance is retained at every attempt.
+
 ### 7.5 Turn energy
 Each polyline vertex with turn angle `θ > 25°` counts as a **turn** (`N += 1`) and costs `e_t · (θ / 90°)` energy and `t_turn` seconds.
 

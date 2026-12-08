@@ -25,6 +25,53 @@ namespace AirSketch.Sim.Pathing
             CityData city,
             PhysicsConfig physics,
             float safetyMargin = 0.4f)
+            => PlanAtMargin(city, physics, safetyMargin);
+
+        /// <summary>
+        /// Plans all drones with a shared weather margin, retrying at half and then zero
+        /// wind margin if the requested clearance makes the city unsolvable.
+        /// </summary>
+        public static List<List<Vec2>> Plan(
+            CityData city,
+            PhysicsConfig physics,
+            PhysicsConfig.WeatherPreset weather,
+            float safetyMargin = 0.4f)
+            => Plan(city, physics, safetyMargin, weather, out _);
+
+        public static List<List<Vec2>> Plan(
+            CityData city,
+            PhysicsConfig physics,
+            float safetyMargin,
+            PhysicsConfig.WeatherPreset weather,
+            out float usedWindMargin)
+        {
+            usedWindMargin = 0f;
+            float windMargin = PhysicsConfig.WindMargin(weather);
+            int attempts = windMargin > 0f ? 3 : 1;
+
+            for (int attempt = 0; attempt < attempts; attempt++)
+            {
+                float marginForAttempt = attempt == 0
+                    ? windMargin
+                    : attempt == 1
+                        ? windMargin * 0.5f
+                        : 0f;
+                List<List<Vec2>> paths = PlanAtMargin(
+                    city, physics, safetyMargin + marginForAttempt);
+                if (paths != null)
+                {
+                    usedWindMargin = marginForAttempt;
+                    return paths;
+                }
+            }
+
+            return null;
+        }
+
+        private static List<List<Vec2>> PlanAtMargin(
+            CityData city,
+            PhysicsConfig physics,
+            float safetyMargin)
         {
             if (city == null) throw new ArgumentNullException(nameof(city));
             if (physics == null) throw new ArgumentNullException(nameof(physics));
