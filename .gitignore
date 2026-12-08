@@ -117,6 +117,8 @@ InitTestScene*.unity*
 
 # Standalone SimTests harness & ML tooling
 !Tools/SimTests/SimTests.csproj
+!Tools/MapGen/MapGen.csproj
+!Tools/MapGenTests/MapGenTests.csproj
 Tools/SimTests/bin/
 Tools/SimTests/obj/
 Tools/ml/.venv/
@@ -126,5 +128,10 @@ Tools/ml/*.csv
 Tools/DataGen/bin/
 Tools/DataGen/obj/
 Tools/DataGen/*.csv
+Tools/MapGen/bin/
+Tools/MapGen/obj/
+Tools/MapGen/cache/
+Tools/MapGenTests/bin/
+Tools/MapGenTests/obj/
 **/__pycache__/
 .DS_Store
