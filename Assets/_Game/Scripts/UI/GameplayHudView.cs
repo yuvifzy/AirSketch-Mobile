@@ -20,6 +20,8 @@ namespace AirSketch.UI
     {
         [SerializeField] private ThemeConfig _theme;
         [SerializeField] private RectTransform _mapViewport;
+        [SerializeField] private RectTransform _topHudRect;
+        [SerializeField] private RectTransform _bottomHudRect;
         [SerializeField] private BrutalButton _backButton;
         [SerializeField] private TMP_Text _levelNameLabel;
         [SerializeField] private EfficiencyGauge _gauge;
@@ -55,6 +57,8 @@ namespace AirSketch.UI
         private bool _wired;
 
         public RectTransform MapViewport => _mapViewport;
+        public RectTransform TopHudRect => _topHudRect;
+        public RectTransform BottomHudRect => _bottomHudRect;
 
         public void Configure(
             ThemeConfig theme,
@@ -85,10 +89,14 @@ namespace AirSketch.UI
             GameObject playbackSegmentedGroup = null,
             BrutalButton viewResultsButton = null,
             TMP_Text scorerModeLabel = null,
-            TMP_Text failureRiskLabel = null)
+            TMP_Text failureRiskLabel = null,
+            RectTransform topHudRect = null,
+            RectTransform bottomHudRect = null)
         {
             _theme = theme;
             _mapViewport = mapViewport;
+            _topHudRect = topHudRect;
+            _bottomHudRect = bottomHudRect;
             _gauge = gauge;
             _weatherSticker = weatherSticker;
             _windArrow = windArrow;

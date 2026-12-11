@@ -77,6 +77,7 @@ namespace AirSketch.Editor
             var pointer = worldGo.AddComponent<Map2DPointer>();
             pointer.Initialize(cam, cityGo.transform);
             var realMapPointer = worldGo.AddComponent<RealMapPointer>();
+            var realMapCamController = worldGo.AddComponent<RealMapCameraController>();
             var arPointer = worldGo.AddComponent<ARPointerToMap>();
 
             var drawerGo = new GameObject("PathDrawer");
@@ -146,7 +147,8 @@ namespace AirSketch.Editor
                 arBootstrap,
                 arPlacement,
                 realCityView,
-                realMapPointer);
+                realMapPointer,
+                realMapCamController);
 
             string dir = Path.GetDirectoryName(ScenePath);
             if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
@@ -711,11 +713,13 @@ namespace AirSketch.Editor
 
             hud = root.AddComponent<GameplayHudView>();
 
-            const float mapMargin = 16f;
-            const float gaugeCardTopOffset = 96f;
-            const float gaugeCardHeight = 206f;
-            const float dockBottomOffset = 18f;
-            const float dockHeight = 214f;
+            const float mapMargin = 12f;
+            const float topPanelTopOffset = 12f;
+            const float topPanelHeight = 126f;
+            const float dockBottomOffset = 14f;
+            const float dockHeight = 112f;
+
+            var translucentBg = new Color(theme.Cream.r, theme.Cream.g, theme.Cream.b, 0.45f);
 
             var mapViewportGo = new GameObject("MapViewport", typeof(RectTransform));
             mapViewportGo.transform.SetParent(root.transform, false);
@@ -723,85 +727,86 @@ namespace AirSketch.Editor
             mapViewport.anchorMin = Vector2.zero;
             mapViewport.anchorMax = Vector2.one;
             mapViewport.offsetMin = new Vector2(mapMargin, dockBottomOffset + dockHeight + mapMargin);
-            mapViewport.offsetMax = new Vector2(-mapMargin, -gaugeCardTopOffset - gaugeCardHeight - mapMargin);
+            mapViewport.offsetMax = new Vector2(-mapMargin, -topPanelTopOffset - topPanelHeight - mapMargin);
 
-            // 1. Slim Top Bar (top-stretch, responsive across 9:16, 9:19.5, 9:21)
-            var topBar = new GameObject("TopBar", typeof(RectTransform));
-            topBar.transform.SetParent(root.transform, false);
-            var topRect = topBar.GetComponent<RectTransform>();
+            // 1. Compact Top Panel (55% transparent, Back + Title + Gauge chip + Weather/Battery)
+            var topPanel = InstantiateUi<BrutalPanel>($"{PrefabDir}/BrutalPanel.prefab", root.transform);
+            var topRect = topPanel.GetComponent<RectTransform>();
             topRect.anchorMin = new Vector2(0f, 1f);
             topRect.anchorMax = new Vector2(1f, 1f);
             topRect.pivot = new Vector2(0.5f, 1f);
-            topRect.anchoredPosition = new Vector2(0f, -14f);
-            topRect.sizeDelta = new Vector2(-36f, 72f);
+            topRect.anchoredPosition = new Vector2(0f, -topPanelTopOffset);
+            topRect.sizeDelta = new Vector2(-28f, topPanelHeight);
+            topPanel.ApplyTheme(theme, translucentBg);
 
             BrutalButton backBtn = null;
             if (includeBackButton)
             {
-                backBtn = CreateButton(topBar.transform, theme, "BACK", theme.Cream, theme.Ink,
-                    Vector2.zero, new Vector2(130f, 58f));
+                backBtn = CreateButton(topPanel.transform, theme, "BACK", theme.Cream, theme.Ink,
+                    Vector2.zero, new Vector2(104f, 54f));
                 var backRect = backBtn.GetComponent<RectTransform>();
-                backRect.anchorMin = new Vector2(0f, 0.5f);
-                backRect.anchorMax = new Vector2(0f, 0.5f);
-                backRect.pivot = new Vector2(0f, 0.5f);
-                backRect.anchoredPosition = Vector2.zero;
+                backRect.anchorMin = new Vector2(0f, 1f);
+                backRect.anchorMax = new Vector2(0f, 1f);
+                backRect.pivot = new Vector2(0f, 1f);
+                backRect.anchoredPosition = new Vector2(16f, -14f);
             }
 
-            TMP_Text levelName = CreateText("LevelName", topBar.transform, "1. BANGALORE", 34f, theme.HeadingFont, theme.Ink,
-                new Vector2(-20f, 0f), new Vector2(440f, 60f));
+            TMP_Text levelName = CreateText("LevelName", topPanel.transform, "1. BANGALORE", 28f, theme.HeadingFont, theme.Ink,
+                Vector2.zero, new Vector2(300f, 44f));
+            var lnRect = levelName.GetComponent<RectTransform>();
+            lnRect.anchorMin = new Vector2(0f, 1f);
+            lnRect.anchorMax = new Vector2(0f, 1f);
+            lnRect.pivot = new Vector2(0f, 1f);
+            lnRect.anchoredPosition = new Vector2(134f, -18f);
+            levelName.alignment = TextAlignmentOptions.Left;
 
-            var weatherSticker = InstantiateUi<Sticker>($"{PrefabDir}/Sticker.prefab", topBar.transform);
+            // Compact circular gauge chip
+            EfficiencyGauge gauge = CreateUIAssets.BuildEfficiencyGauge(topPanel.transform, theme, Vector2.zero);
+            var gRect = gauge.GetComponent<RectTransform>();
+            gRect.anchorMin = new Vector2(0.5f, 0.5f);
+            gRect.anchorMax = new Vector2(0.5f, 0.5f);
+            gRect.pivot = new Vector2(0.5f, 0.5f);
+            gRect.anchoredPosition = new Vector2(60f, 4f);
+            gRect.localScale = new Vector3(0.46f, 0.46f, 1f);
+
+            var weatherSticker = InstantiateUi<Sticker>($"{PrefabDir}/Sticker.prefab", topPanel.transform);
             var wRect = weatherSticker.GetComponent<RectTransform>();
-            wRect.anchorMin = new Vector2(1f, 0.5f);
-            wRect.anchorMax = new Vector2(1f, 0.5f);
-            wRect.pivot = new Vector2(1f, 0.5f);
-            wRect.anchoredPosition = new Vector2(-56f, 0f);
-            wRect.sizeDelta = new Vector2(240f, 52f);
-            weatherSticker.SetText("WEATHER: CLEAR", -2.0f);
+            wRect.anchorMin = new Vector2(1f, 1f);
+            wRect.anchorMax = new Vector2(1f, 1f);
+            wRect.pivot = new Vector2(1f, 1f);
+            wRect.anchoredPosition = new Vector2(-56f, -14f);
+            wRect.sizeDelta = new Vector2(168f, 42f);
+            weatherSticker.SetText("CLEAR", -1.5f);
             weatherSticker.ApplyTheme(theme, theme.Amber);
 
             var windGo = new GameObject("WindArrow", typeof(RectTransform));
-            windGo.transform.SetParent(topBar.transform, false);
+            windGo.transform.SetParent(topPanel.transform, false);
             var windRect = windGo.GetComponent<RectTransform>();
-            windRect.anchorMin = new Vector2(1f, 0.5f);
-            windRect.anchorMax = new Vector2(1f, 0.5f);
-            windRect.pivot = new Vector2(1f, 0.5f);
-            windRect.anchoredPosition = Vector2.zero;
-            windRect.sizeDelta = new Vector2(44f, 16f);
+            windRect.anchorMin = new Vector2(1f, 1f);
+            windRect.anchorMax = new Vector2(1f, 1f);
+            windRect.pivot = new Vector2(1f, 1f);
+            windRect.anchoredPosition = new Vector2(-14f, -26f);
+            windRect.sizeDelta = new Vector2(34f, 14f);
             windGo.AddComponent<Image>().color = theme.Ink;
 
-            // 2. Gauge + Status/Battery Card (top-stretch under TopBar)
-            var gaugeCard = InstantiateUi<BrutalPanel>($"{PrefabDir}/BrutalPanel.prefab", root.transform);
-            var cardRect = gaugeCard.GetComponent<RectTransform>();
-            cardRect.anchorMin = new Vector2(0f, 1f);
-            cardRect.anchorMax = new Vector2(1f, 1f);
-            cardRect.pivot = new Vector2(0.5f, 1f);
-            cardRect.anchoredPosition = new Vector2(0f, -gaugeCardTopOffset);
-            cardRect.sizeDelta = new Vector2(-36f, gaugeCardHeight);
-            gaugeCard.ApplyTheme(theme, theme.Cream);
-
-            EfficiencyGauge gauge = CreateUIAssets.BuildEfficiencyGauge(gaugeCard.transform, theme, new Vector2(-280f, 6f));
-            var gRect = gauge.GetComponent<RectTransform>();
-            gRect.anchorMin = new Vector2(0f, 0.5f);
-            gRect.anchorMax = new Vector2(0f, 0.5f);
-            gRect.pivot = new Vector2(0f, 0.5f);
-            gRect.anchoredPosition = new Vector2(26f, 6f);
+            var gaugeCard = topPanel;
+            var cardRect = topRect;
 
             TMP_Text scorerModeLabel = CreateText(
-                "ScorerModeLabel", gaugeCard.transform, "SCORER: ML", 17f, theme.BodyFont, theme.Blue,
-                new Vector2(-30f, 34f), new Vector2(250f, 28f));
+                "ScorerModeLabel", gaugeCard.transform, "SCORER: ML", 15f, theme.BodyFont, theme.Blue,
+                new Vector2(-240f, -34f), new Vector2(200f, 24f));
             TMP_Text failureRiskLabel = CreateText(
-                "FailureRiskLabel", gaugeCard.transform, "RISK: --", 17f, theme.BodyFont, theme.Ink,
-                new Vector2(-30f, 2f), new Vector2(250f, 28f));
+                "FailureRiskLabel", gaugeCard.transform, "RISK: --", 15f, theme.BodyFont, theme.Ink,
+                new Vector2(-240f, -54f), new Vector2(200f, 24f));
 
-            // Status sticker + icon (right top of GaugeCard)
+            // Status sticker + icon (right bottom of TopPanel)
             var statusSticker = InstantiateUi<Sticker>($"{PrefabDir}/Sticker.prefab", gaugeCard.transform);
             var stRect = statusSticker.GetComponent<RectTransform>();
-            stRect.anchorMin = new Vector2(1f, 1f);
-            stRect.anchorMax = new Vector2(1f, 1f);
-            stRect.pivot = new Vector2(1f, 1f);
-            stRect.anchoredPosition = new Vector2(-24f, -18f);
-            stRect.sizeDelta = new Vector2(360f, 52f);
+            stRect.anchorMin = new Vector2(1f, 0f);
+            stRect.anchorMax = new Vector2(1f, 0f);
+            stRect.pivot = new Vector2(1f, 0f);
+            stRect.anchoredPosition = new Vector2(-14f, 12f);
+            stRect.sizeDelta = new Vector2(224f, 40f);
             statusSticker.SetText("PATH CLEAR", 1.5f);
             statusSticker.ApplyTheme(theme, theme.Green, theme.Ink);
 
@@ -832,11 +837,11 @@ namespace AirSketch.Editor
                 var rowGo = new GameObject($"BatteryRow_{i}", typeof(RectTransform));
                 rowGo.transform.SetParent(gaugeCard.transform, false);
                 var rRect = rowGo.GetComponent<RectTransform>();
-                rRect.anchorMin = new Vector2(1f, 0f);
-                rRect.anchorMax = new Vector2(1f, 0f);
-                rRect.pivot = new Vector2(1f, 0f);
-                rRect.anchoredPosition = new Vector2(-24f, 88f - i * 34f);
-                rRect.sizeDelta = new Vector2(360f, 28f);
+                rRect.anchorMin = new Vector2(0f, 0f);
+                rRect.anchorMax = new Vector2(0f, 0f);
+                rRect.pivot = new Vector2(0f, 0f);
+                rRect.anchoredPosition = new Vector2(134f, 44f - i * 16f);
+                rRect.sizeDelta = new Vector2(260f, 16f);
 
                 var boltGo = new GameObject("Bolt", typeof(RectTransform));
                 boltGo.transform.SetParent(rowGo.transform, false);
@@ -892,41 +897,41 @@ namespace AirSketch.Editor
                 batteryRows[i] = rowComp;
             }
 
-            // 3. Bottom Control Dock (bottom-stretch)
+            // 3. Compact Bottom Control Dock (one short row, 55% transparent, no empty space above)
             var dockPanel = InstantiateUi<BrutalPanel>($"{PrefabDir}/BrutalPanel.prefab", root.transform);
             var dockRect = dockPanel.GetComponent<RectTransform>();
             dockRect.anchorMin = new Vector2(0f, 0f);
             dockRect.anchorMax = new Vector2(1f, 0f);
             dockRect.pivot = new Vector2(0.5f, 0f);
             dockRect.anchoredPosition = new Vector2(0f, dockBottomOffset);
-            dockRect.sizeDelta = new Vector2(-36f, dockHeight);
-            dockPanel.ApplyTheme(theme, theme.Cream);
+            dockRect.sizeDelta = new Vector2(-28f, dockHeight);
+            dockPanel.ApplyTheme(theme, translucentBg);
 
-            // Multi-drone chips + Delay slider (top row inside dock)
+            // Multi-drone chips (inline compact row when > 1 drone)
             var chips = new BrutalButton[3];
             for (int i = 0; i < 3; i++)
             {
                 chips[i] = CreateButton(dockPanel.transform, theme, $"D{i + 1}", droneCols[i], theme.Cream,
-                    Vector2.zero, new Vector2(120f, 58f));
+                    Vector2.zero, new Vector2(74f, 62f));
                 var cRect = chips[i].GetComponent<RectTransform>();
-                cRect.anchorMin = new Vector2(0f, 1f);
-                cRect.anchorMax = new Vector2(0f, 1f);
-                cRect.pivot = new Vector2(0f, 1f);
-                cRect.anchoredPosition = new Vector2(22f + i * 134f, -16f);
+                cRect.anchorMin = new Vector2(0.5f, 0.5f);
+                cRect.anchorMax = new Vector2(0.5f, 0.5f);
+                cRect.pivot = new Vector2(0.5f, 0.5f);
+                cRect.anchoredPosition = new Vector2(-120f + i * 82f, 0f);
             }
 
             var delayPanel = new GameObject("DelayPanel", typeof(RectTransform));
             delayPanel.transform.SetParent(dockPanel.transform, false);
             var dpRect = delayPanel.GetComponent<RectTransform>();
-            dpRect.anchorMin = new Vector2(1f, 1f);
-            dpRect.anchorMax = new Vector2(1f, 1f);
-            dpRect.pivot = new Vector2(1f, 1f);
-            dpRect.anchoredPosition = new Vector2(-22f, -14f);
-            dpRect.sizeDelta = new Vector2(360f, 66f);
+            dpRect.anchorMin = new Vector2(0.5f, 1f);
+            dpRect.anchorMax = new Vector2(0.5f, 1f);
+            dpRect.pivot = new Vector2(0.5f, 0f);
+            dpRect.anchoredPosition = new Vector2(0f, 8f);
+            dpRect.sizeDelta = new Vector2(340f, 54f);
 
-            TMP_Text delayLabel = CreateText("DelayLabel", delayPanel.transform, "Delay D1: 0.0s", 22f, theme.BodyFont, theme.Ink,
-                new Vector2(0f, 18f), new Vector2(340f, 28f));
-            Slider delaySlider = CreateSlider(delayPanel.transform, theme, new Vector2(0f, -14f), new Vector2(320f, 24f));
+            TMP_Text delayLabel = CreateText("DelayLabel", delayPanel.transform, "Delay D1: 0.0s", 20f, theme.BodyFont, theme.Ink,
+                new Vector2(0f, 14f), new Vector2(320f, 24f));
+            Slider delaySlider = CreateSlider(delayPanel.transform, theme, new Vector2(0f, -12f), new Vector2(300f, 22f));
             delaySlider.maxValue = 5f;
             delaySlider.value = 0f;
 
@@ -934,14 +939,14 @@ namespace AirSketch.Editor
             var planningGroup = new GameObject("PlanningDockGroup", typeof(RectTransform));
             planningGroup.transform.SetParent(dockPanel.transform, false);
             var pgRect = planningGroup.GetComponent<RectTransform>();
-            pgRect.anchorMin = new Vector2(0f, 0f);
-            pgRect.anchorMax = new Vector2(1f, 0f);
-            pgRect.pivot = new Vector2(0.5f, 0f);
-            pgRect.anchoredPosition = new Vector2(0f, 18f);
-            pgRect.sizeDelta = new Vector2(-40f, 102f);
+            pgRect.anchorMin = new Vector2(0f, 0.5f);
+            pgRect.anchorMax = new Vector2(1f, 0.5f);
+            pgRect.pivot = new Vector2(0.5f, 0.5f);
+            pgRect.anchoredPosition = Vector2.zero;
+            pgRect.sizeDelta = new Vector2(-32f, 88f);
 
             BrutalButton undoBtn = CreateButton(planningGroup.transform, theme, "UNDO", theme.Cream, theme.Ink,
-                Vector2.zero, new Vector2(180f, 84f));
+                Vector2.zero, new Vector2(146f, 78f));
             var uRect = undoBtn.GetComponent<RectTransform>();
             uRect.anchorMin = new Vector2(0f, 0.5f);
             uRect.anchorMax = new Vector2(0f, 0.5f);
@@ -949,15 +954,15 @@ namespace AirSketch.Editor
             uRect.anchoredPosition = Vector2.zero;
 
             BrutalButton clearBtn = CreateButton(planningGroup.transform, theme, "CLEAR", theme.Amber, theme.Ink,
-                Vector2.zero, new Vector2(180f, 84f));
+                Vector2.zero, new Vector2(146f, 78f));
             var clRect = clearBtn.GetComponent<RectTransform>();
             clRect.anchorMin = new Vector2(0f, 0.5f);
             clRect.anchorMax = new Vector2(0f, 0.5f);
             clRect.pivot = new Vector2(0f, 0.5f);
-            clRect.anchoredPosition = new Vector2(194f, 0f);
+            clRect.anchoredPosition = new Vector2(158f, 0f);
 
             launchBtn = CreateButton(planningGroup.transform, theme, "LAUNCH", theme.Green, theme.Ink,
-                Vector2.zero, new Vector2(380f, 92f));
+                Vector2.zero, new Vector2(280f, 84f));
             var lRect = launchBtn.GetComponent<RectTransform>();
             lRect.anchorMin = new Vector2(1f, 0.5f);
             lRect.anchorMax = new Vector2(1f, 0.5f);
@@ -968,10 +973,10 @@ namespace AirSketch.Editor
             var playbackGroup = new GameObject("PlaybackSegmentedGroup", typeof(RectTransform));
             playbackGroup.transform.SetParent(dockPanel.transform, false);
             var pbRect = playbackGroup.GetComponent<RectTransform>();
-            pbRect.anchorMin = new Vector2(0.5f, 0f);
-            pbRect.anchorMax = new Vector2(0.5f, 0f);
-            pbRect.pivot = new Vector2(0.5f, 0f);
-            pbRect.anchoredPosition = new Vector2(0f, 22f);
+            pbRect.anchorMin = new Vector2(0.5f, 0.5f);
+            pbRect.anchorMax = new Vector2(0.5f, 0.5f);
+            pbRect.pivot = new Vector2(0.5f, 0.5f);
+            pbRect.anchoredPosition = Vector2.zero;
             pbRect.sizeDelta = new Vector2(680f, 84f);
 
             BrutalButton s1x = CreateButton(playbackGroup.transform, theme, "1X", theme.Blue, theme.Cream,
@@ -983,12 +988,12 @@ namespace AirSketch.Editor
             playbackGroup.SetActive(false);
 
             BrutalButton viewResultsBtn = CreateButton(dockPanel.transform, theme, "VIEW RESULTS", theme.Green, theme.Ink,
-                Vector2.zero, new Vector2(460f, 88f));
+                Vector2.zero, new Vector2(460f, 82f));
             var vrRect = viewResultsBtn.GetComponent<RectTransform>();
-            vrRect.anchorMin = new Vector2(0.5f, 0f);
-            vrRect.anchorMax = new Vector2(0.5f, 0f);
-            vrRect.pivot = new Vector2(0.5f, 0f);
-            vrRect.anchoredPosition = new Vector2(0f, 24f);
+            vrRect.anchorMin = new Vector2(0.5f, 0.5f);
+            vrRect.anchorMax = new Vector2(0.5f, 0.5f);
+            vrRect.pivot = new Vector2(0.5f, 0.5f);
+            vrRect.anchoredPosition = Vector2.zero;
             viewResultsBtn.gameObject.SetActive(false);
 
             hud.Configure(theme, mapViewport, gauge, weatherSticker, windRect,
@@ -996,7 +1001,7 @@ namespace AirSketch.Editor
                 undoBtn, clearBtn, launchBtn, s1x, s2x, skipBtn,
                 backBtn, levelName, statusSticker, statusIcon, okSprite, warnSprite,
                 batteryRows, planningGroup, playbackGroup, viewResultsBtn,
-                scorerModeLabel, failureRiskLabel);
+                scorerModeLabel, failureRiskLabel, topRect, dockRect);
 
             return root;
         }

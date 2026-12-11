@@ -27,6 +27,7 @@ namespace AirSketch.UI
         [SerializeField] private TopDownCameraFitter _cameraFitter;
         [SerializeField] private Map2DPointer _pointer;
         [SerializeField] private RealMapPointer _realMapPointer;
+        [SerializeField] private RealMapCameraController _realMapCameraController;
         [SerializeField] private ARPointerToMap _arPointer;
         [SerializeField] private PathDrawingController _drawer;
         [SerializeField] private SimulationPlayback _playback;
@@ -60,7 +61,8 @@ namespace AirSketch.UI
             ARBootstrap arBootstrap = null,
             ARPlacementController arPlacement = null,
             RealCityView realCityView = null,
-            RealMapPointer realMapPointer = null)
+            RealMapPointer realMapPointer = null,
+            RealMapCameraController realMapCameraController = null)
         {
             _screenManager = screenManager;
             _worldRoot = worldRoot;
@@ -69,6 +71,7 @@ namespace AirSketch.UI
             _cameraFitter = cameraFitter;
             _pointer = pointer;
             _realMapPointer = realMapPointer;
+            _realMapCameraController = realMapCameraController;
             _drawer = drawer;
             _playback = playback;
             _hud = hud;
@@ -188,7 +191,21 @@ namespace AirSketch.UI
                     Camera.main.backgroundColor = MapTheme.LightTheme.SkyColor;
 
                 RealCityView.CollectPadWorldPositions(realMap, _padPosScratch);
-                _cameraFitter.FitRealMap((float)realMap.WidthMeters, (float)realMap.HeightMeters, _padPosScratch);
+                _cameraFitter.FitRealMap(
+                    (float)realMap.WidthMeters,
+                    (float)realMap.HeightMeters,
+                    _padPosScratch,
+                    _hud != null ? _hud.TopHudRect : null,
+                    _hud != null ? _hud.BottomHudRect : null);
+
+                if (_realMapCameraController == null && _worldRoot != null)
+                    _realMapCameraController = _worldRoot.GetComponent<RealMapCameraController>() ?? _worldRoot.AddComponent<RealMapCameraController>();
+                if (_realMapCameraController != null)
+                    _realMapCameraController.Initialize(Camera.main, (float)realMap.WidthMeters, (float)realMap.HeightMeters, _cameraFitter);
+
+                if (_drawer != null)
+                    _drawer.SetRealMapMode(true, Camera.main);
+
                 if (_realMapPointer != null)
                 {
                     _realMapPointer.Initialize(
@@ -210,6 +227,11 @@ namespace AirSketch.UI
                     _playback.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
                     _playback.transform.localScale = Vector3.one;
                 }
+
+                if (_realMapCameraController != null)
+                    _realMapCameraController.Disable();
+                if (_drawer != null)
+                    _drawer.SetRealMapMode(false, null);
 
                 _cityView.Build(city, flow.CurrentWeather.WindStrength);
                 if (!arPlacement)
@@ -417,9 +439,14 @@ namespace AirSketch.UI
         private void TeardownWorld()
         {
             _arPlacementPrepared = false;
+            if (_realMapCameraController != null) _realMapCameraController.Disable();
             if (_arPlacement != null) _arPlacement.CancelPlacement();
             if (_arBootstrap != null) _arBootstrap.StopSession();
-            if (_drawer != null) _drawer.SetInputEnabled(false);
+            if (_drawer != null)
+            {
+                _drawer.SetRealMapMode(false, null);
+                _drawer.SetInputEnabled(false);
+            }
             if (_playback != null) _playback.StopAndClear();
             if (_worldRoot != null) _worldRoot.SetActive(false);
             DisposeScoreSource();
