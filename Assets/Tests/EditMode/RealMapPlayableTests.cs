@@ -311,5 +311,118 @@ namespace AirSketch.Tests.EditMode
                 Object.DestroyImmediate(go);
             }
         }
+
+        [Test]
+        public void ZoomPanCamera_ClampsZoomAndPanWithin9x20Screen()
+        {
+            const float width = 500f;
+            const float height = 900f;
+            const float aspect = 9f / 20f;
+            const float fov = TopDownCameraFitter.RealMapDefaultFov;
+            const float tilt = TopDownCameraFitter.RealMapTiltDegrees;
+
+            ZoomPanState state = ZoomPanCamera.CreateInitial(0f, 0f, 1000f, width, aspect, fov);
+
+            // Zoom far in -> clamped to MinDistance (120m visible width)
+            ZoomPanCamera.ApplyZoom(ref state, 0.05f, width, height, aspect, fov, tilt);
+            Assert.That(state.Distance, Is.EqualTo(state.MinDistance).Within(1e-3f));
+
+            // Zoom far out -> clamped to MaxDistance
+            ZoomPanCamera.ApplyZoom(ref state, 50f, width, height, aspect, fov, tilt);
+            Assert.That(state.Distance, Is.EqualTo(state.MaxDistance).Within(1e-3f));
+
+            // Zoom to mid and pan wildly -> map edges stay inside/covering screen
+            ZoomPanCamera.ApplyZoom(ref state, 0.5f, width, height, aspect, fov, tilt);
+            ZoomPanCamera.ApplyPan(ref state, 5000f, -5000f, width, height, aspect, fov, tilt);
+
+            float tanHalfV = Mathf.Tan(fov * 0.5f * Mathf.Deg2Rad);
+            float visHalfW = state.Distance * tanHalfV * aspect;
+            Assert.That(Mathf.Abs(state.TargetX) + visHalfW, Is.LessThanOrEqualTo(width * 0.5f + 1e-2f));
+        }
+
+        [Test]
+        public void SecondTouch_EndsStrokeCleanlyWithoutAddingPoint()
+        {
+            Assert.That(PathDrawingController.EvaluateStrokeInput(false, 1, true, true, false),
+                Is.EqualTo(StrokeInputAction.Begin));
+            Assert.That(PathDrawingController.EvaluateStrokeInput(true, 1, false, true, false),
+                Is.EqualTo(StrokeInputAction.Continue));
+            Assert.That(PathDrawingController.EvaluateStrokeInput(true, 2, false, true, false),
+                Is.EqualTo(StrokeInputAction.End));
+            Assert.That(PathDrawingController.EvaluateStrokeInput(false, 2, true, true, false),
+                Is.EqualTo(StrokeInputAction.None));
+        }
+
+        [Test]
+        public void MarkerAndLineSize_StayAboveMinPixelSizeAtMinAndMaxZoom()
+        {
+            const float fov = TopDownCameraFitter.RealMapDefaultFov;
+            const float screenH = 1920f;
+            const float aspect = 9f / 20f;
+
+            ZoomPanCamera.ComputeDistanceBounds(500f, aspect, fov, 1100f, out float minD, out float maxD);
+            float[] dists = { minD, maxD };
+
+            for (int i = 0; i < dists.Length; i++)
+            {
+                float d = dists[i];
+                float worldPerPx = (2f * d * Mathf.Tan(fov * 0.5f * Mathf.Deg2Rad)) / screenH;
+
+                float padRadius = Mathf.Max(RealCityView.PadVisualRadiusMeters,
+                    RealCityView.ComputeMinWorldRadius(d, fov, screenH, RealCityView.MinPadScreenPixels));
+                float padDiameterPx = (padRadius * 2f) / worldPerPx;
+                Assert.That(padDiameterPx, Is.GreaterThanOrEqualTo(40f - 1e-2f));
+
+                float lineHalfW = PathDrawingController.ComputeMinPathWorldHalfWidth(d, fov, screenH, 5f, 0.18f);
+                float lineWidthPx = (lineHalfW * 5f * 2f) / worldPerPx;
+                Assert.That(lineWidthPx, Is.GreaterThanOrEqualTo(5f - 1e-2f));
+            }
+        }
+
+        [TestCase(11, 9f / 20f)]
+        [TestCase(11, 9f / 16f)]
+        [TestCase(12, 9f / 20f)]
+        [TestCase(12, 9f / 16f)]
+        public void FitCameraCover_PutsBothPadsBetweenHudHeights_WithRealHudFractions(int levelId, float aspect)
+        {
+            const float screenH = 1920f;
+            const float topHudPx = 126f + 12f;
+            const float botHudPx = 112f + 14f;
+            float safeTop = topHudPx / screenH;
+            float safeBot = botHudPx / screenH;
+
+            string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+            RealMapLoadResult map = RealMapLoader.LoadRegistered(levelId, projectRoot, 1, new PhysicsConfig());
+            var pads = new List<Vector3>(2);
+            RealCityView.CollectPadWorldPositions(map, pads);
+
+            TopDownCameraFitter.FitCameraCover(
+                (float)map.WidthMeters, (float)map.HeightMeters, aspect,
+                TopDownCameraFitter.RealMapDefaultFov,
+                TopDownCameraFitter.RealMapTiltDegrees,
+                pads, safeTop, safeBot, out Vector3 pos, out Quaternion rot);
+
+            var camGo = new GameObject("TestHudSafeCam");
+            try
+            {
+                var cam = camGo.AddComponent<Camera>();
+                cam.orthographic = false;
+                cam.fieldOfView = TopDownCameraFitter.RealMapDefaultFov;
+                cam.aspect = aspect;
+                cam.nearClipPlane = 1f;
+                cam.farClipPlane = 6000f;
+                camGo.transform.SetPositionAndRotation(pos, rot);
+
+                for (int i = 0; i < pads.Count; i++)
+                {
+                    Vector3 vp = cam.WorldToViewportPoint(pads[i]);
+                    Assert.That(vp.y, Is.InRange(safeBot, 1f - safeTop));
+                }
+            }
+            finally
+            {
+                Object.DestroyImmediate(camGo);
+            }
+        }
     }
 }
