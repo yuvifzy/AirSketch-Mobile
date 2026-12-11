@@ -78,7 +78,11 @@ namespace AirSketch.View
         private const float WaterY  = 0.04f;
         private const float RoadY   = 0.06f;
 
-        public static RealCityMeshResult Build(RealMapLoadResult map, MapTheme theme = null)
+        public static RealCityMeshResult Build(
+            RealMapLoadResult map,
+            MapTheme theme = null,
+            float heightScale = HeightScale,
+            float minBuildingHeightMeters = 0f)
         {
             if (map == null) throw new ArgumentNullException(nameof(map));
             if (theme == null) theme = MapTheme.LightTheme;
@@ -89,7 +93,7 @@ namespace AirSketch.View
             totalVerts += groundVerts;
 
             Mesh buildingsMesh = BuildBuildingsMesh(
-                map.Buildings, theme,
+                map.Buildings, theme, heightScale, minBuildingHeightMeters,
                 out int builtCount, out int skippedCount, out int buildingTris, out int buildingVerts);
             totalVerts += buildingVerts;
 
@@ -145,6 +149,8 @@ namespace AirSketch.View
         private static Mesh BuildBuildingsMesh(
             IReadOnlyList<RealMapBuilding> buildings,
             MapTheme theme,
+            float heightScale,
+            float minBuildingHeightMeters,
             out int builtCount,
             out int skippedCount,
             out int triCount,
@@ -160,6 +166,9 @@ namespace AirSketch.View
             builtCount = 0;
             skippedCount = 0;
 
+            const float sunX = 0.6f;
+            const float sunZ = 0.8f;
+
             if (buildings != null)
             {
                 for (int i = 0; i < buildings.Count; i++)
@@ -171,18 +180,16 @@ namespace AirSketch.View
                         continue;
                     }
 
-                    float h = (float)b.HeightMeters * HeightScale;
-                    if (h <= 0f)
+                    if (b.HeightMeters <= 0d)
                     {
                         skippedCount++;
                         continue;
                     }
 
+                    float h = Mathf.Max(minBuildingHeightMeters, (float)b.HeightMeters * heightScale);
+
                     builtCount++;
-                    float tint = ComputeTintFactor(b.Id, theme.BuildingTintRange);
-                    Color32 roofCol = ApplyMultiplier(theme.BuildingRoof, tint);
-                    Color32 wallTopCol = ApplyMultiplier(theme.BuildingWall, tint);
-                    Color32 wallBaseCol = ApplyMultiplier(wallTopCol, theme.WallBaseAoFactor);
+                    theme.GetBuildingColors(b.Id, out Color32 roofCol, out Color32 wallCol);
 
                     // 1. Roof (flip CCW 2D winding -> CW in XZ for +Y normal)
                     int roofBase = verts.Count;
@@ -198,12 +205,26 @@ namespace AirSketch.View
                         indices.Add(roofBase + polyTris[t + 1]);
                     }
 
-                    // 2. Walls (one quad per CCW edge, outward normals)
+                    // 2. Walls (one quad per CCW edge, outward normals, directional brightness + base AO)
                     int edgeCount = cleaned.Count;
                     for (int e = 0; e < edgeCount; e++)
                     {
                         RealMapPoint p0 = cleaned[e];
                         RealMapPoint p1 = cleaned[(e + 1) % edgeCount];
+
+                        float ex = (float)(p1.X - p0.X);
+                        float ez = (float)(p1.Y - p0.Y);
+                        float len = Mathf.Sqrt(ex * ex + ez * ez);
+                        float dirFactor = 1f;
+                        if (len > 1e-5f)
+                        {
+                            // Outward normal in XZ for CCW edge is (ez, -ex) / len
+                            float dot = (ez * sunX - ex * sunZ) / len;
+                            dirFactor = 1f + dot * theme.WallDirectionalContrast;
+                        }
+
+                        Color32 wallTopCol = MapTheme.ScaleColor(wallCol, dirFactor);
+                        Color32 wallBaseCol = MapTheme.ScaleColor(wallTopCol, theme.WallBaseAoFactor);
 
                         int vBase = verts.Count;
                         verts.Add(new Vector3((float)p0.X, 0f, (float)p0.Y));
