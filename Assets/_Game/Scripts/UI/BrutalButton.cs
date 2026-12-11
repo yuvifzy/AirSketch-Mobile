@@ -87,6 +87,15 @@ namespace AirSketch.UI
             if (_label != null) _label.text = text;
         }
 
+        public void SetSingleLineAutoSize(float minSize = 14f, float maxSize = 28f)
+        {
+            if (_label == null) return;
+            _label.textWrappingMode = TextWrappingModes.NoWrap;
+            _label.enableAutoSizing = true;
+            _label.fontSizeMin = minSize;
+            _label.fontSizeMax = maxSize;
+        }
+
         public void SetInteractable(bool interactable)
         {
             _interactable = interactable;

@@ -157,7 +157,9 @@ namespace AirSketch.View
             Vector3 up = rotation * Vector3.up;
             float sinTilt = Mathf.Sin(tiltDegrees * Mathf.Deg2Rad);
 
-            // Minimum distance so map width covers screen width
+            // Frame pads (+15% margin) inside the HUD-free area, starting from MinVisibleWidthMeters
+            // so the default view is zoomed in on the route rather than showing the whole map.
+            float minDist = (ZoomPanCamera.MinVisibleWidthMeters * 0.5f) / tanHalfH;
             float coverDist = (Mathf.Max(1f, mapWidth) * 0.5f) / tanHalfH;
 
             if (pads == null || pads.Count == 0)
@@ -181,17 +183,16 @@ namespace AirSketch.View
             float midZ = (minZ + maxZ) * 0.5f;
             float safeCenterVpY = 0.5f * (safeBottom + (1f - safeTop));
 
-            float lo = coverDist;
+            float lo = minDist;
             float hi = Mathf.Max(coverDist * 2.5f, 3500f);
 
-            // If coverDist already fits all pads inside safe rect, keep coverDist; else binary search.
             if (AllPadsInSafeRect(pads, targetX, midZ, safeCenterVpY, lo, forward, up, tanHalfH, tanHalfV, sinTilt, safeTop, safeBottom))
             {
                 hi = lo;
             }
             else
             {
-                for (int iter = 0; iter < 22; iter++)
+                for (int iter = 0; iter < 24; iter++)
                 {
                     float mid = 0.5f * (lo + hi);
                     if (AllPadsInSafeRect(pads, targetX, midZ, safeCenterVpY, mid, forward, up, tanHalfH, tanHalfV, sinTilt, safeTop, safeBottom))
@@ -201,6 +202,8 @@ namespace AirSketch.View
                 }
             }
 
+            // Apply ~15% framing margin around the pads
+            hi *= 1.15f;
             position = ComputeCamPos(targetX, midZ, safeCenterVpY, hi, forward, tanHalfV, sinTilt);
         }
 
@@ -338,7 +341,7 @@ namespace AirSketch.View
             _lastBottomH = _bottomHud != null ? _bottomHud.rect.height : 0f;
 
             _camera.nearClipPlane = 1f;
-            _camera.farClipPlane = Mathf.Max(6000f, pos.magnitude + _lastMapH * 3f);
+            _camera.farClipPlane = Mathf.Max(40000f, pos.magnitude + _lastMapH * 20f);
             _camera.transform.SetPositionAndRotation(pos, rot);
         }
 

@@ -743,22 +743,24 @@ namespace AirSketch.Editor
             if (includeBackButton)
             {
                 backBtn = CreateButton(topPanel.transform, theme, "BACK", theme.Cream, theme.Ink,
-                    Vector2.zero, new Vector2(104f, 54f));
+                    Vector2.zero, new Vector2(124f, 54f));
+                backBtn.SetSingleLineAutoSize(14f, 26f);
                 var backRect = backBtn.GetComponent<RectTransform>();
                 backRect.anchorMin = new Vector2(0f, 1f);
                 backRect.anchorMax = new Vector2(0f, 1f);
                 backRect.pivot = new Vector2(0f, 1f);
-                backRect.anchoredPosition = new Vector2(16f, -14f);
+                backRect.anchoredPosition = new Vector2(14f, -14f);
             }
 
-            TMP_Text levelName = CreateText("LevelName", topPanel.transform, "1. BANGALORE", 28f, theme.HeadingFont, theme.Ink,
-                Vector2.zero, new Vector2(300f, 44f));
+            TMP_Text levelName = CreateText("LevelName", topPanel.transform, "1. BANGALORE", 26f, theme.HeadingFont, theme.Ink,
+                Vector2.zero, new Vector2(280f, 44f));
             var lnRect = levelName.GetComponent<RectTransform>();
             lnRect.anchorMin = new Vector2(0f, 1f);
             lnRect.anchorMax = new Vector2(0f, 1f);
             lnRect.pivot = new Vector2(0f, 1f);
-            lnRect.anchoredPosition = new Vector2(134f, -18f);
+            lnRect.anchoredPosition = new Vector2(148f, -18f);
             levelName.alignment = TextAlignmentOptions.Left;
+            levelName.textWrappingMode = TextWrappingModes.NoWrap;
 
             // Compact circular gauge chip
             EfficiencyGauge gauge = CreateUIAssets.BuildEfficiencyGauge(topPanel.transform, theme, Vector2.zero);
@@ -775,8 +777,9 @@ namespace AirSketch.Editor
             wRect.anchorMax = new Vector2(1f, 1f);
             wRect.pivot = new Vector2(1f, 1f);
             wRect.anchoredPosition = new Vector2(-56f, -14f);
-            wRect.sizeDelta = new Vector2(168f, 42f);
+            wRect.sizeDelta = new Vector2(196f, 42f);
             weatherSticker.SetText("CLEAR", -1.5f);
+            weatherSticker.SetSingleLineAutoSize(12f, 22f);
             weatherSticker.ApplyTheme(theme, theme.Amber);
 
             var windGo = new GameObject("WindArrow", typeof(RectTransform));
@@ -808,6 +811,7 @@ namespace AirSketch.Editor
             stRect.anchoredPosition = new Vector2(-14f, 12f);
             stRect.sizeDelta = new Vector2(224f, 40f);
             statusSticker.SetText("PATH CLEAR", 1.5f);
+            statusSticker.SetSingleLineAutoSize(12f, 20f);
             statusSticker.ApplyTheme(theme, theme.Green, theme.Ink);
 
             Sprite okSprite = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/_Game/Resources/Visuals/StatusOkIcon.png");

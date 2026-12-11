@@ -14,7 +14,7 @@ namespace AirSketch.View
     {
         public const float HeightScale = 1.6f;
         public const float MinBuildingHeightMeters = 8.0f;
-        public const float ExtendedGroundScale = 6.0f;
+        public const float ExtendedGroundScale = 40.0f;
         public const float PadVisualRadiusMeters = 18.0f;
         public const float MinPadScreenPixels = 44.0f;
         public const float PadBeamHeightMeters = 60.0f;

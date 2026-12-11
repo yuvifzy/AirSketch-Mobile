@@ -424,5 +424,73 @@ namespace AirSketch.Tests.EditMode
                 Object.DestroyImmediate(camGo);
             }
         }
+
+        [TestCase(11)]
+        [TestCase(12)]
+        public void DefaultView_FramesBothPadsAndStraightLineBetweenHudPanels_At9x20(int levelId)
+        {
+            const float aspect = 9f / 20f;
+            const float screenH = 1920f;
+            const float safeTop = (126f + 12f) / screenH;
+            const float safeBot = (112f + 14f) / screenH;
+
+            string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+            RealMapLoadResult map = RealMapLoader.LoadRegistered(levelId, projectRoot, 1, new PhysicsConfig());
+            var pads = new List<Vector3>(2);
+            RealCityView.CollectPadWorldPositions(map, pads);
+            Assert.That(pads.Count, Is.EqualTo(2));
+
+            TopDownCameraFitter.FitCameraCover(
+                (float)map.WidthMeters, (float)map.HeightMeters, aspect,
+                TopDownCameraFitter.RealMapDefaultFov,
+                TopDownCameraFitter.RealMapTiltDegrees,
+                pads, safeTop, safeBot, out Vector3 pos, out Quaternion rot);
+
+            var camGo = new GameObject("TestDefaultViewCam");
+            try
+            {
+                var cam = camGo.AddComponent<Camera>();
+                cam.orthographic = false;
+                cam.fieldOfView = TopDownCameraFitter.RealMapDefaultFov;
+                cam.aspect = aspect;
+                cam.nearClipPlane = 1f;
+                cam.farClipPlane = 40000f;
+                camGo.transform.SetPositionAndRotation(pos, rot);
+
+                // Both pads and the straight line between them are inside the HUD-free area
+                for (int s = 0; s <= 10; s++)
+                {
+                    Vector3 pt = Vector3.Lerp(pads[0], pads[1], s / 10f);
+                    Vector3 vp = cam.WorldToViewportPoint(pt);
+                    Assert.That(vp.z, Is.GreaterThan(0f));
+                    Assert.That(vp.x, Is.InRange(0f, 1f), $"Segment t={s / 10f:0.0} vpX={vp.x}");
+                    Assert.That(vp.y, Is.InRange(safeBot, 1f - safeTop), $"Segment t={s / 10f:0.0} vpY={vp.y}");
+                }
+
+                // Each pad >= 40 screen pixels wide
+                float d = Vector3.Distance(pos, (pads[0] + pads[1]) * 0.5f);
+                float worldPerPx = (2f * d * Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad)) / screenH;
+                float padDiameterPx = (RealCityView.PadVisualRadiusMeters * 2f) / worldPerPx;
+                Assert.That(padDiameterPx, Is.GreaterThanOrEqualTo(40f));
+
+                // All 4 screen corners hit extended ground (no empty bands)
+                float extHalfW = (float)map.WidthMeters * 0.5f * RealCityView.ExtendedGroundScale;
+                float extHalfH = (float)map.HeightMeters * 0.5f * RealCityView.ExtendedGroundScale;
+                var extPlane = new Plane(Vector3.up, new Vector3(0f, -0.05f, 0f));
+                Vector3[] corners = { new Vector3(0, 0, 0), new Vector3(1, 0, 0), new Vector3(0, 1, 0), new Vector3(1, 1, 0) };
+                for (int c = 0; c < 4; c++)
+                {
+                    Ray ray = cam.ViewportPointToRay(corners[c]);
+                    Assert.That(extPlane.Raycast(ray, out float enter), Is.True);
+                    Vector3 hit = ray.GetPoint(enter);
+                    Assert.That(Mathf.Abs(hit.x), Is.LessThanOrEqualTo(extHalfW));
+                    Assert.That(Mathf.Abs(hit.z), Is.LessThanOrEqualTo(extHalfH));
+                }
+            }
+            finally
+            {
+                Object.DestroyImmediate(camGo);
+            }
+        }
     }
 }

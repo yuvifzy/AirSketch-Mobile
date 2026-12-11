@@ -52,6 +52,15 @@ namespace AirSketch.UI
             if (tiltDegrees.HasValue) SetTilt(tiltDegrees.Value);
         }
 
+        public void SetSingleLineAutoSize(float minSize = 12f, float maxSize = 24f)
+        {
+            if (_label == null) return;
+            _label.textWrappingMode = TextWrappingModes.NoWrap;
+            _label.enableAutoSizing = true;
+            _label.fontSizeMin = minSize;
+            _label.fontSizeMax = maxSize;
+        }
+
         public void ApplyTheme(ThemeConfig theme, Color? fillColor = null, Color? textColor = null)
         {
             if (theme == null) throw new ArgumentNullException(nameof(theme));
