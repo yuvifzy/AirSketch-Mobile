@@ -10,6 +10,14 @@ using UnityEngine.Rendering;
 
 namespace AirSketch.View
 {
+    public enum StrokeInputAction
+    {
+        None,
+        Begin,
+        Continue,
+        End
+    }
+
     /// <summary>
     /// Handles finger/mouse path drawing via Input System <see cref="Pointer"/> and
     /// <see cref="IPointerToMap"/>, smooth rounded-cap + glow ribbons, direction chevrons,
@@ -26,6 +34,8 @@ namespace AirSketch.View
         private const float ChevronSpacing = 2.2f;
         private const float ChevronSize = 0.34f;
         private const float WaypointRadius = 0.20f;
+        public const float DrawingOffsetPixels = 60f;
+        public const float MinPathScreenPixels = 5.5f;
 
         private static readonly Color32 EfficientColor = PathMeshBuilder.EfficientColor; // #2ED47A
         private static readonly Color32 CostlyColor    = PathMeshBuilder.CostlyColor;    // #FFB020
@@ -65,6 +75,15 @@ namespace AirSketch.View
         private Mesh _ghostMesh;
         private GameObject _ghostObject;
         private Material _ghostMat;
+
+        private Mesh _fingerRingMesh;
+        private GameObject _fingerRingObject;
+        private readonly List<Vec2> _singleRingPoint = new List<Vec2>(1);
+
+        private bool _useTouchOffset;
+        private Camera _realMapCamera;
+        private float _activeHalfWidth = RibbonHalfWidth;
+        private float _lastScaleCamDist = -1f;
 
         private readonly List<Vector3> _verts = new List<Vector3>(2048);
         private readonly List<Vector2> _uvs = new List<Vector2>(1024);
@@ -145,6 +164,12 @@ namespace AirSketch.View
             }
 
             CreateDynamicChild("GhostPreview", "GhostPreviewMesh", _ghostMat, out _ghostObject, out _ghostMesh);
+            CreateDynamicChild("FingerOffsetRing", "FingerOffsetRingMesh", _waypointMat, out _fingerRingObject, out _fingerRingMesh);
+
+            _useTouchOffset = false;
+            _realMapCamera = null;
+            _activeHalfWidth = RibbonHalfWidth;
+            _lastScaleCamDist = -1f;
 
             EnsureMarkerPool();
             HideAllMarkers();
@@ -173,6 +198,48 @@ namespace AirSketch.View
             return _batteryRemaining[droneIndex];
         }
 
+        public void SetRealMapMode(bool enabled, Camera realMapCamera)
+        {
+            _useTouchOffset = enabled;
+            _realMapCamera = realMapCamera;
+            _lastScaleCamDist = -1f;
+            if (!enabled)
+            {
+                _activeHalfWidth = RibbonHalfWidth;
+                if (_fingerRingMesh != null) _fingerRingMesh.Clear();
+            }
+        }
+
+        public static StrokeInputAction EvaluateStrokeInput(
+            bool isDrawing,
+            int activeTouchCount,
+            bool wasPressed,
+            bool isPressed,
+            bool wasReleased)
+        {
+            if (activeTouchCount >= 2)
+                return isDrawing ? StrokeInputAction.End : StrokeInputAction.None;
+
+            if (wasPressed) return StrokeInputAction.Begin;
+            if (isDrawing && wasReleased) return StrokeInputAction.End;
+            if (isDrawing && isPressed) return StrokeInputAction.Continue;
+            return StrokeInputAction.None;
+        }
+
+        public static float ComputeMinPathWorldHalfWidth(
+            float cameraDistance,
+            float fovDegrees,
+            float screenHeight,
+            float lossyScale,
+            float baseHalfWidth)
+        {
+            float safeH = Mathf.Max(1f, screenHeight);
+            float safeScale = Mathf.Max(0.01f, lossyScale);
+            float worldPerPx = (2f * cameraDistance * Mathf.Tan(fovDegrees * 0.5f * Mathf.Deg2Rad)) / safeH;
+            float minLocalHalfW = (0.5f * MinPathScreenPixels * worldPerPx) / safeScale;
+            return Mathf.Max(baseHalfWidth, minLocalHalfW);
+        }
+
         public void SetInputEnabled(bool enabled)
         {
             _inputEnabled = enabled;
@@ -180,6 +247,7 @@ namespace AirSketch.View
             {
                 _isDrawing = false;
                 if (_ghostMesh != null) _ghostMesh.Clear();
+                if (_fingerRingMesh != null) _fingerRingMesh.Clear();
             }
         }
 
@@ -242,15 +310,38 @@ namespace AirSketch.View
             if (!_inputEnabled || _city == null || _pointerToMap == null || DroneCount == 0)
                 return;
 
+            if (_useTouchOffset && _realMapCamera != null)
+                UpdateDynamicPathWidth();
+
             Pointer pointer = Pointer.current;
             if (pointer == null)
                 return;
 
-            Vector2 screenPos = pointer.position.ReadValue();
+            int activeTouches = CountActiveTouches();
+            StrokeInputAction action = EvaluateStrokeInput(
+                _isDrawing,
+                activeTouches,
+                pointer.press.wasPressedThisFrame,
+                pointer.press.isPressed,
+                pointer.press.wasReleasedThisFrame);
 
-            if (pointer.press.wasPressedThisFrame)
+            if (action == StrokeInputAction.None)
+                return;
+
+            if (action == StrokeInputAction.End)
             {
-                if (_pointerToMap.TryGetMapPoint(screenPos, out Vec2 pt))
+                FinishStroke();
+                return;
+            }
+
+            Vector2 rawScreenPos = pointer.position.ReadValue();
+            Vector2 drawScreenPos = _useTouchOffset
+                ? rawScreenPos + new Vector2(0f, DrawingOffsetPixels)
+                : rawScreenPos;
+
+            if (action == StrokeInputAction.Begin)
+            {
+                if (_pointerToMap.TryGetMapPoint(drawScreenPos, out Vec2 pt))
                 {
                     DroneSpec spec = _city.Drones[SelectedDroneIndex];
                     if (Vec2.Distance(pt, spec.Start.Center) <= spec.Start.Radius)
@@ -266,13 +357,14 @@ namespace AirSketch.View
                         _batteryRemaining[SelectedDroneIndex] = 1f;
                         _isDrawing = true;
                         RebuildRibbon(SelectedDroneIndex);
+                        UpdateFingerRing(pt);
                         OnPathsChanged?.Invoke();
                     }
                 }
             }
-            else if (_isDrawing && pointer.press.isPressed)
+            else if (action == StrokeInputAction.Continue)
             {
-                if (_pointerToMap.TryGetMapPoint(screenPos, out Vec2 pt))
+                if (_pointerToMap.TryGetMapPoint(drawScreenPos, out Vec2 pt))
                 {
                     List<Vec2> stroke = _paths[SelectedDroneIndex];
                     Vec2 last = stroke[stroke.Count - 1];
@@ -288,30 +380,71 @@ namespace AirSketch.View
                     {
                         PathMeshBuilder.BuildDashedSegment(
                             _ghostMesh, stroke[stroke.Count - 1], pt,
-                            RibbonHalfWidth * 0.55f, RibbonY + 0.005f, GhostColor, 1.3f,
+                            _activeHalfWidth * 0.55f, RibbonY + 0.005f, GhostColor, 1.3f,
                             _verts, _uvs, _colors, _indices);
                     }
+                    UpdateFingerRing(pt);
                 }
             }
+        }
 
-            if (_isDrawing && pointer.press.wasReleasedThisFrame)
+        private void FinishStroke()
+        {
+            _isDrawing = false;
+            if (_ghostMesh != null) _ghostMesh.Clear();
+            if (_fingerRingMesh != null) _fingerRingMesh.Clear();
+
+            List<Vec2> stroke = _paths[SelectedDroneIndex];
+            if (stroke.Count > 2)
             {
-                _isDrawing = false;
-                if (_ghostMesh != null) _ghostMesh.Clear();
-
-                List<Vec2> stroke = _paths[SelectedDroneIndex];
-                if (stroke.Count > 2)
-                {
-                    List<Vec2> simplified = PathSimplifier.Rdp(stroke, PathSimplifier.DefaultTolerance);
-                    stroke.Clear();
-                    stroke.AddRange(simplified);
-                }
-
-                ValidatePath(SelectedDroneIndex);
-                EvaluateSelectedFeedback();
-                RebuildRibbon(SelectedDroneIndex);
-                OnPathDrawingCompleted?.Invoke();
+                List<Vec2> simplified = PathSimplifier.Rdp(stroke, PathSimplifier.DefaultTolerance);
+                stroke.Clear();
+                stroke.AddRange(simplified);
             }
+
+            ValidatePath(SelectedDroneIndex);
+            EvaluateSelectedFeedback();
+            RebuildRibbon(SelectedDroneIndex);
+            OnPathDrawingCompleted?.Invoke();
+        }
+
+        private void UpdateFingerRing(Vec2 pt)
+        {
+            if (!_useTouchOffset || _fingerRingMesh == null) return;
+            _singleRingPoint.Clear();
+            _singleRingPoint.Add(pt);
+            _singleRingPoint.Add(pt);
+            PathMeshBuilder.BuildWaypoints(
+                _fingerRingMesh, _singleRingPoint, Mathf.Max(0.45f, _activeHalfWidth * 2.2f),
+                RibbonY + 0.02f, CityMeshBuilder.BlueColor, _verts, _uvs, _colors, _indices);
+        }
+
+        private void UpdateDynamicPathWidth()
+        {
+            float dist = Vector3.Distance(_realMapCamera.transform.position, Vector3.zero);
+            if (_lastScaleCamDist > 0f && Mathf.Abs(dist - _lastScaleCamDist) < 15f)
+                return;
+
+            _lastScaleCamDist = dist;
+            _activeHalfWidth = ComputeMinPathWorldHalfWidth(
+                dist, _realMapCamera.fieldOfView, Screen.height, transform.lossyScale.x, RibbonHalfWidth);
+
+            for (int i = 0; i < DroneCount; i++)
+                RebuildRibbon(i);
+        }
+
+        private static int CountActiveTouches()
+        {
+            Touchscreen ts = Touchscreen.current;
+            if (ts == null) return 0;
+            int count = 0;
+            var touches = ts.touches;
+            for (int i = 0; i < touches.Count; i++)
+            {
+                if (touches[i].press.isPressed)
+                    count++;
+            }
+            return count;
         }
 
         private void ValidatePath(int idx)
@@ -390,7 +523,7 @@ namespace AirSketch.View
 
             PathMeshBuilder.BuildRibbonAndGlow(
                 _ribbonMeshes[idx], stroke, bands, null,
-                RibbonHalfWidth, RibbonY, _verts, _colors, _indices);
+                _activeHalfWidth, RibbonY, _verts, _colors, _indices);
 
             PathMeshBuilder.BuildChevrons(
                 _chevronMeshes[idx], stroke, ChevronSpacing, ChevronSize,
@@ -442,6 +575,8 @@ namespace AirSketch.View
             DestroyArray(_waypointObjects);
             if (_ghostMesh != null) Destroy(_ghostMesh);
             if (_ghostObject != null) Destroy(_ghostObject);
+            if (_fingerRingMesh != null) Destroy(_fingerRingMesh);
+            if (_fingerRingObject != null) Destroy(_fingerRingObject);
             if (_ribbonMat != null) Destroy(_ribbonMat);
             if (_chevronMat != null) Destroy(_chevronMat);
             if (_waypointMat != null) Destroy(_waypointMat);

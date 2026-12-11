@@ -16,6 +16,7 @@ namespace AirSketch.View
         public const float MinBuildingHeightMeters = 8.0f;
         public const float ExtendedGroundScale = 6.0f;
         public const float PadVisualRadiusMeters = 18.0f;
+        public const float MinPadScreenPixels = 44.0f;
         public const float PadBeamHeightMeters = 60.0f;
         public const float PadBeamRadiusMeters = 2.4f;
 
@@ -45,7 +46,9 @@ namespace AirSketch.View
         private readonly List<GameObject> _pulseRingGos = new List<GameObject>(6);
         private readonly List<MeshRenderer> _pulseRingRenderers = new List<MeshRenderer>(6);
         private readonly List<Color> _pulseRingColors = new List<Color>(6);
+        private readonly List<Transform> _padMarkerTransforms = new List<Transform>(6);
         private Mesh _pulseRingMesh;
+        private Camera _camera;
 
         public RealCityMeshStats LastStats { get; private set; }
 
@@ -108,17 +111,43 @@ namespace AirSketch.View
             }
         }
 
+        public static float ComputeMinWorldRadius(
+            float cameraDistance,
+            float fovDegrees,
+            float screenHeight,
+            float minPixels)
+        {
+            float safeH = Mathf.Max(1f, screenHeight);
+            float worldPerPx = (2f * cameraDistance * Mathf.Tan(fovDegrees * 0.5f * Mathf.Deg2Rad)) / safeH;
+            return 0.5f * minPixels * worldPerPx;
+        }
+
         private void Update()
         {
-            if (_pulseRingGos.Count == 0 || _propBlock == null) return;
+            if (_camera == null) _camera = Camera.main;
             float t = Time.time;
+            float padScaleFactor = 1f;
+            if (_camera != null && !_camera.orthographic)
+            {
+                float dist = Vector3.Distance(_camera.transform.position, Vector3.zero);
+                float minWorldR = ComputeMinWorldRadius(dist, _camera.fieldOfView, Screen.height, MinPadScreenPixels);
+                padScaleFactor = Mathf.Max(1f, minWorldR / PadVisualRadiusMeters);
+            }
+
+            for (int i = 0; i < _padMarkerTransforms.Count; i++)
+            {
+                if (_padMarkerTransforms[i] != null)
+                    _padMarkerTransforms[i].localScale = new Vector3(padScaleFactor, 1f, padScaleFactor);
+            }
+
+            if (_pulseRingGos.Count == 0 || _propBlock == null) return;
 
             for (int i = 0; i < _pulseRingGos.Count; i++)
             {
                 GameObject go = _pulseRingGos[i];
                 if (go == null) continue;
                 float frac = Mathf.Repeat(t * 0.55f + i * 0.25f, 1f);
-                float scale = Mathf.Lerp(1.0f, 1.55f, frac);
+                float scale = padScaleFactor * Mathf.Lerp(1.0f, 1.55f, frac);
                 go.transform.localScale = new Vector3(scale, 1f, scale);
 
                 Color c = _pulseRingColors[i];
@@ -255,9 +284,11 @@ namespace AirSketch.View
                     float gx = d.Goal.Center.X * cellSize - halfW;
                     float gz = d.Goal.Center.Y * cellSize - halfH;
 
-                    AddPadAndBeam(verts, colors, indices, sx, sz, PadVisualRadiusMeters, startCol);
-                    AddPadAndBeam(verts, colors, indices, gx, gz, PadVisualRadiusMeters, goalCol);
+                    AddBeamOnly(verts, colors, indices, sx, sz, startCol);
+                    AddBeamOnly(verts, colors, indices, gx, gz, goalCol);
 
+                    SpawnPadMarker($"StartPad_{i}", sx, sz, startCol);
+                    SpawnPadMarker($"GoalPad_{i}", gx, gz, goalCol);
                     SpawnPulseRing($"StartPulse_{i}", sx, sz, startCol);
                     SpawnPulseRing($"GoalPulse_{i}", gx, gz, goalCol);
                 }
@@ -316,6 +347,31 @@ namespace AirSketch.View
             _pulseRingColors.Add(col);
         }
 
+        private void SpawnPadMarker(string name, float x, float z, Color32 col)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(transform, false);
+            go.transform.localPosition = new Vector3(x, 0.14f, z);
+            var mf = go.AddComponent<MeshFilter>();
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.shadowCastingMode = ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            mr.sharedMaterial = _sharedUnlitMat;
+
+            var verts = new List<Vector3>(128);
+            var colors = new List<Color32>(128);
+            var indices = new List<int>(256);
+            var white = new Color32(255, 255, 255, 255);
+            var dark = new Color32(17, 17, 17, 255);
+            AddDiscXZ(verts, colors, indices, 0f, 0f, PadVisualRadiusMeters + 1.4f, 0.00f, 28, dark);
+            AddDiscXZ(verts, colors, indices, 0f, 0f, PadVisualRadiusMeters, 0.02f, 28, col);
+            AddDiscXZ(verts, colors, indices, 0f, 0f, PadVisualRadiusMeters * 0.62f, 0.04f, 24, white);
+            AddDiscXZ(verts, colors, indices, 0f, 0f, PadVisualRadiusMeters * 0.44f, 0.06f, 20, col);
+            mf.sharedMesh = BuildMesh(name + "_Mesh", verts, colors, indices);
+
+            _padMarkerTransforms.Add(go.transform);
+        }
+
         private void ClearPulseRings()
         {
             for (int i = 0; i < _pulseRingGos.Count; i++)
@@ -323,20 +379,21 @@ namespace AirSketch.View
             _pulseRingGos.Clear();
             _pulseRingRenderers.Clear();
             _pulseRingColors.Clear();
+
+            for (int i = 0; i < _padMarkerTransforms.Count; i++)
+            {
+                if (_padMarkerTransforms[i] == null) continue;
+                var mf = _padMarkerTransforms[i].GetComponent<MeshFilter>();
+                if (mf != null && mf.sharedMesh != null) Destroy(mf.sharedMesh);
+                Destroy(_padMarkerTransforms[i].gameObject);
+            }
+            _padMarkerTransforms.Clear();
         }
 
-        private static void AddPadAndBeam(
+        private static void AddBeamOnly(
             List<Vector3> verts, List<Color32> colors, List<int> indices,
-            float cx, float cz, float radius, Color32 col)
+            float cx, float cz, Color32 col)
         {
-            var white = new Color32(255, 255, 255, 255);
-            var dark = new Color32(17, 17, 17, 255);
-
-            AddDiscXZ(verts, colors, indices, cx, cz, radius + 1.4f, 0.14f, 32, dark);
-            AddDiscXZ(verts, colors, indices, cx, cz, radius, 0.16f, 32, col);
-            AddDiscXZ(verts, colors, indices, cx, cz, radius * 0.62f, 0.18f, 28, white);
-            AddDiscXZ(verts, colors, indices, cx, cz, radius * 0.44f, 0.20f, 24, col);
-
             // Thin translucent vertical light beam (~60 m tall)
             var beamBaseCol = new Color32(col.r, col.g, col.b, 110);
             var beamTopCol = new Color32(col.r, col.g, col.b, 0);
