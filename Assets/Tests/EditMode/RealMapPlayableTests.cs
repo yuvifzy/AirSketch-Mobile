@@ -5,6 +5,7 @@ using System.Reflection;
 using AirSketch.App;
 using AirSketch.Sim.City;
 using AirSketch.Sim.Core;
+using AirSketch.Sim.Pathing;
 using AirSketch.Sim.Scoring;
 using AirSketch.View;
 using NUnit.Framework;
@@ -489,6 +490,114 @@ namespace AirSketch.Tests.EditMode
             }
             finally
             {
+                Object.DestroyImmediate(camGo);
+            }
+        }
+
+        [TestCase(false, TestName = "PathContinuation_2DLevel_ResumeAndRejectElsewhere")]
+        [TestCase(true, TestName = "PathContinuation_RealMapLevel_ResumeAndRejectElsewhere")]
+        public void PathContinuation_LiftAndResumeAtEndHandle_WorksOn2DAndRealMap(bool useRealMap)
+        {
+            var camGo = new GameObject("TestPathContCam");
+            var drawerGo = new GameObject("TestPathContDrawer");
+            try
+            {
+                var cam = camGo.AddComponent<Camera>();
+                cam.pixelRect = new Rect(0f, 0f, 1080f, 1920f);
+                cam.aspect = 1080f / 1920f;
+
+                CityData city;
+                IPointerToMap pointer;
+                float cellScale = 1f;
+                Vector3 simOrigin = Vector3.zero;
+
+                if (useRealMap)
+                {
+                    string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+                    RealMapLoadResult map = RealMapLoader.LoadRegistered(11, projectRoot, 1, new PhysicsConfig());
+                    city = map.City;
+                    cellScale = map.CellSizeMeters;
+                    simOrigin = new Vector3(-(float)map.WidthMeters * 0.5f, 0f, -(float)map.HeightMeters * 0.5f);
+
+                    var pads = new List<Vector3>(2);
+                    RealCityView.CollectPadWorldPositions(map, pads);
+                    TopDownCameraFitter.FitCameraCover(
+                        (float)map.WidthMeters, (float)map.HeightMeters, cam.aspect,
+                        TopDownCameraFitter.RealMapDefaultFov,
+                        TopDownCameraFitter.RealMapTiltDegrees,
+                        pads, 0.10f, 0.10f, out Vector3 cPos, out Quaternion cRot);
+
+                    cam.orthographic = false;
+                    cam.fieldOfView = TopDownCameraFitter.RealMapDefaultFov;
+                    cam.nearClipPlane = 1f;
+                    cam.farClipPlane = 40000f;
+                    camGo.transform.SetPositionAndRotation(cPos, cRot);
+
+                    var realPtr = drawerGo.AddComponent<RealMapPointer>();
+                    realPtr.Initialize(cam, (float)map.WidthMeters, (float)map.HeightMeters, cellScale);
+                    pointer = realPtr;
+                }
+                else
+                {
+                    city = CityGenerator.Generate(new GenParams(new GridPos(24, 36), 1, 10f, 1, 0.1f, Vec2.Right, 0f, "dense"), 1);
+                    cam.orthographic = true;
+                    TopDownCameraFitter.ComputeFit(city.MapSize, cam.aspect, 3f, 50f, out Vector3 cPos, out float ortho);
+                    cam.orthographicSize = ortho;
+                    camGo.transform.SetPositionAndRotation(cPos, Quaternion.Euler(90f, 0f, 0f));
+
+                    var ptr2d = drawerGo.AddComponent<Map2DPointer>();
+                    ptr2d.Initialize(cam, drawerGo.transform);
+                    pointer = ptr2d;
+                }
+
+                drawerGo.transform.position = simOrigin;
+                drawerGo.transform.localScale = Vector3.one * cellScale;
+
+                var physics = new PhysicsConfig();
+                var weather = PhysicsConfig.GetPreset("clear");
+                var refs = ReferenceMetrics.Compute(city, physics, weather, 1.5f);
+                var drawer = drawerGo.AddComponent<PathDrawingController>();
+                drawer.Initialize(city, refs, 1.6f, physics, weather, pointer);
+                drawer.SetRealMapMode(useRealMap, cam);
+
+                DroneSpec spec = city.Drones[0];
+                Vec2 midPt = spec.Start.Center + (spec.Goal.Center - spec.Start.Center) * 0.35f;
+                Vec2 nextPt = spec.Start.Center + (spec.Goal.Center - spec.Start.Center) * 0.70f;
+
+                Vector2 startScreen = cam.WorldToScreenPoint(drawerGo.transform.TransformPoint(new Vector3(spec.Start.Center.X, 0.12f, spec.Start.Center.Y)));
+                Vector2 midScreen = cam.WorldToScreenPoint(drawerGo.transform.TransformPoint(new Vector3(midPt.X, 0.12f, midPt.Y)));
+                Vector2 nextScreen = cam.WorldToScreenPoint(drawerGo.transform.TransformPoint(new Vector3(nextPt.X, 0.12f, nextPt.Y)));
+
+                float offset = useRealMap ? PathDrawingController.DrawingOffsetPixels : 0f;
+
+                // 1. Begin stroke at start pad, append midPt, lift finger
+                Assert.That(drawer.TryBeginOrResumeStroke(startScreen - new Vector2(0f, offset), cam), Is.True);
+                Assert.That(drawer.TryAppendStrokePoint(midScreen - new Vector2(0f, offset)), Is.True);
+                drawer.EndStroke();
+
+                int countAfterFirst = drawer.GetPaths()[0].Count;
+                Assert.That(countAfterFirst, Is.EqualTo(2));
+
+                // 2. Touch elsewhere (> 44 px from end handle) -> does nothing, pulses handle
+                Vector2 farScreen = new Vector2(midScreen.x + 120f, midScreen.y + 120f);
+                Assert.That(drawer.TryBeginOrResumeStroke(farScreen, cam), Is.False);
+                Assert.That(drawer.IsDrawing, Is.False);
+                Assert.That(drawer.IsHandlePulsing, Is.True);
+                Assert.That(drawer.GetPaths()[0].Count, Is.EqualTo(countAfterFirst));
+
+                // 3. Touch actual position of end-handle -> resumes & appends nextPt
+                Vec2 endPt = drawer.GetPaths()[0][countAfterFirst - 1];
+                Vector2 endHandleScreen = cam.WorldToScreenPoint(drawerGo.transform.TransformPoint(new Vector3(endPt.X, 0.12f, endPt.Y)));
+                Assert.That(drawer.TryBeginOrResumeStroke(endHandleScreen, cam), Is.True);
+                Assert.That(drawer.IsDrawing, Is.True);
+                Assert.That(drawer.TryAppendStrokePoint(nextScreen - new Vector2(0f, offset)), Is.True);
+                drawer.EndStroke();
+
+                Assert.That(drawer.GetPaths()[0].Count, Is.GreaterThan(countAfterFirst));
+            }
+            finally
+            {
+                Object.DestroyImmediate(drawerGo);
                 Object.DestroyImmediate(camGo);
             }
         }

@@ -12,8 +12,8 @@ namespace AirSketch.View
     [RequireComponent(typeof(Camera))]
     public sealed class TopDownCameraFitter : MonoBehaviour
     {
-        public const float RealMapTiltDegrees = 30f;
-        public const float RealMapDefaultFov = 55f;
+        public const float RealMapTiltDegrees = 12f;
+        public const float RealMapDefaultFov = 25f;
         public const float SafeTopFraction = 0.18f;
         public const float SafeBottomFraction = 0.22f;
 
