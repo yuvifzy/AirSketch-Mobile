@@ -11,6 +11,9 @@ namespace AirSketch.View
     [RequireComponent(typeof(Camera))]
     public sealed class TopDownCameraFitter : MonoBehaviour
     {
+        public const float RealMapTiltDegrees = 50f;
+        public const float RealMapDefaultFov = 55f;
+
         [SerializeField] private float _marginCells = 3f;
         [SerializeField] private float _cameraHeight = 50f;
 
@@ -73,6 +76,43 @@ namespace AirSketch.View
 
             _camera.transform.position = pos;
             _camera.orthographicSize = orthoSize;
+        }
+
+        public static void FitCamera(
+            float mapWidth,
+            float mapHeight,
+            float aspect,
+            float fovDegrees,
+            float tiltDegrees,
+            out Vector3 position,
+            out Quaternion rotation)
+        {
+            float safeAspect = aspect > 0.1f ? aspect : 0.5625f;
+            float safeFov = Mathf.Clamp(fovDegrees, 10f, 120f);
+            float vFovRad = safeFov * Mathf.Deg2Rad;
+            float tiltRad = tiltDegrees * Mathf.Deg2Rad;
+
+            float halfWidth = Mathf.Max(1f, mapWidth) * 0.5f;
+            float distance = halfWidth / (Mathf.Tan(vFovRad * 0.5f) * safeAspect);
+
+            rotation = Quaternion.Euler(tiltDegrees, 0f, 0f);
+            Vector3 forward = rotation * Vector3.forward;
+            position = -forward * distance;
+        }
+
+        public void FitRealMap(float mapWidthMeters, float mapHeightMeters, float fovDegrees = RealMapDefaultFov)
+        {
+            if (_camera == null) _camera = GetComponent<Camera>();
+            _camera.orthographic = false;
+            _camera.fieldOfView = fovDegrees;
+
+            float aspect = _camera.aspect > 0.1f ? _camera.aspect : 0.5625f;
+            FitCamera(mapWidthMeters, mapHeightMeters, aspect, fovDegrees, RealMapTiltDegrees,
+                out Vector3 pos, out Quaternion rot);
+
+            _camera.nearClipPlane = 1f;
+            _camera.farClipPlane = Mathf.Max(2500f, pos.magnitude + mapHeightMeters * 1.5f);
+            _camera.transform.SetPositionAndRotation(pos, rot);
         }
     }
 }
