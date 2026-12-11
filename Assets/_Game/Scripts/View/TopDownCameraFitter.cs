@@ -12,7 +12,7 @@ namespace AirSketch.View
     [RequireComponent(typeof(Camera))]
     public sealed class TopDownCameraFitter : MonoBehaviour
     {
-        public const float RealMapTiltDegrees = 50f;
+        public const float RealMapTiltDegrees = 30f;
         public const float RealMapDefaultFov = 55f;
         public const float SafeTopFraction = 0.18f;
         public const float SafeBottomFraction = 0.22f;
@@ -22,6 +22,20 @@ namespace AirSketch.View
 
         private Camera _camera;
         private readonly Vector3[] _viewportCorners = new Vector3[4];
+
+        private bool _realMapActive;
+        private float _lastMapW;
+        private float _lastMapH;
+        private readonly List<Vector3> _lastPads = new List<Vector3>(6);
+        private RectTransform _topHud;
+        private RectTransform _bottomHud;
+        private int _lastScreenW;
+        private int _lastScreenH;
+        private float _lastTopH;
+        private float _lastBottomH;
+
+        public float LastFitDistance { get; private set; }
+        public Vector3 LastFitTarget { get; private set; }
 
         public static void ComputeFit(
             GridPos mapSize,
@@ -40,6 +54,7 @@ namespace AirSketch.View
 
         public void Fit(GridPos mapSize, RectTransform mapViewport = null)
         {
+            _realMapActive = false;
             if (_camera == null) _camera = GetComponent<Camera>();
             _camera.orthographic = true;
             _camera.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
@@ -238,32 +253,109 @@ namespace AirSketch.View
             return true;
         }
 
+        public void ComputeSafeFractions(
+            RectTransform topHud,
+            RectTransform bottomHud,
+            out float safeTop,
+            out float safeBottom)
+        {
+            safeTop = SafeTopFraction;
+            safeBottom = SafeBottomFraction;
+
+            float screenH = Screen.height;
+            if (screenH <= 1f) return;
+
+            if (topHud != null)
+            {
+                topHud.GetWorldCorners(_viewportCorners);
+                Vector2 bottomCorner = RectTransformUtility.WorldToScreenPoint(null, _viewportCorners[0]);
+                float topPx = Mathf.Max(0f, screenH - bottomCorner.y);
+                safeTop = Mathf.Clamp(topPx / screenH, 0.04f, 0.45f);
+            }
+
+            if (bottomHud != null)
+            {
+                bottomHud.GetWorldCorners(_viewportCorners);
+                Vector2 topCorner = RectTransformUtility.WorldToScreenPoint(null, _viewportCorners[2]);
+                float botPx = Mathf.Max(0f, topCorner.y);
+                safeBottom = Mathf.Clamp(botPx / screenH, 0.04f, 0.45f);
+            }
+        }
+
         public void FitRealMap(
             float mapWidthMeters,
             float mapHeightMeters,
             IReadOnlyList<Vector3> padWorldPositions = null,
+            RectTransform topHud = null,
+            RectTransform bottomHud = null,
             float fovDegrees = RealMapDefaultFov)
         {
             if (_camera == null) _camera = GetComponent<Camera>();
             _camera.orthographic = false;
             _camera.fieldOfView = fovDegrees;
 
+            _realMapActive = true;
+            _lastMapW = mapWidthMeters;
+            _lastMapH = mapHeightMeters;
+            _topHud = topHud;
+            _bottomHud = bottomHud;
+            _lastPads.Clear();
+            if (padWorldPositions != null)
+            {
+                for (int i = 0; i < padWorldPositions.Count; i++)
+                    _lastPads.Add(padWorldPositions[i]);
+            }
+
+            ApplyRealMapFit(fovDegrees);
+        }
+
+        private void ApplyRealMapFit(float fovDegrees)
+        {
+            Canvas.ForceUpdateCanvases();
+            ComputeSafeFractions(_topHud, _bottomHud, out float safeTop, out float safeBottom);
+
             float aspect = _camera.aspect > 0.1f ? _camera.aspect : 0.5625f;
             FitCameraCover(
-                mapWidthMeters,
-                mapHeightMeters,
+                _lastMapW,
+                _lastMapH,
                 aspect,
                 fovDegrees,
                 RealMapTiltDegrees,
-                padWorldPositions,
-                SafeTopFraction,
-                SafeBottomFraction,
+                _lastPads,
+                safeTop,
+                safeBottom,
                 out Vector3 pos,
                 out Quaternion rot);
 
+            Vector3 fwd = rot * Vector3.forward;
+            float dist = Mathf.Abs(fwd.y) > 1e-4f ? pos.y / -fwd.y : pos.magnitude;
+            LastFitDistance = dist;
+            LastFitTarget = pos + fwd * dist;
+
+            _lastScreenW = Screen.width;
+            _lastScreenH = Screen.height;
+            _lastTopH = _topHud != null ? _topHud.rect.height : 0f;
+            _lastBottomH = _bottomHud != null ? _bottomHud.rect.height : 0f;
+
             _camera.nearClipPlane = 1f;
-            _camera.farClipPlane = Mathf.Max(6000f, pos.magnitude + mapHeightMeters * 3f);
+            _camera.farClipPlane = Mathf.Max(6000f, pos.magnitude + _lastMapH * 3f);
             _camera.transform.SetPositionAndRotation(pos, rot);
+        }
+
+        private void Update()
+        {
+            if (!_realMapActive || _camera == null) return;
+
+            float topH = _topHud != null ? _topHud.rect.height : 0f;
+            float botH = _bottomHud != null ? _bottomHud.rect.height : 0f;
+
+            if (Screen.width != _lastScreenW ||
+                Screen.height != _lastScreenH ||
+                Mathf.Abs(topH - _lastTopH) > 1f ||
+                Mathf.Abs(botH - _lastBottomH) > 1f)
+            {
+                ApplyRealMapFit(_camera.fieldOfView);
+            }
         }
     }
 }
