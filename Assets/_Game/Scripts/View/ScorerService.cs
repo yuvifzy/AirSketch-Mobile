@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using AirSketch.App;
 using AirSketch.Sim.City;
 using AirSketch.Sim.Core;
 using AirSketch.Sim.Pathing;
@@ -210,7 +211,7 @@ namespace AirSketch.View
             for (int i = 0; i < _latencySampleCount; i++)
                 total += _latencySamples[i];
 
-            Debug.Log(
+            AppLog.Info(
                 $"[ScorerService] CPU inference {milliseconds:F2} ms; rolling average " +
                 $"{total / _latencySampleCount:F2} ms ({_latencySampleCount} samples).");
         }

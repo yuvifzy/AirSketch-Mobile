@@ -112,7 +112,7 @@ namespace AirSketch.View
 
         private void HandleSimEvent(SimEvent ev)
         {
-            Debug.Log($"[SimEvent] t={ev.Time:F2}s drone={ev.DroneId} kind={ev.Kind} pos={ev.Position}");
+            AppLog.Info($"[SimEvent] t={ev.Time:F2}s drone={ev.DroneId} kind={ev.Kind} pos={ev.Position}");
         }
 
         private void HandleCompleted(ScoreResult score)
@@ -120,7 +120,7 @@ namespace AirSketch.View
             if (_drawer != null)
                 _drawer.SetInputEnabled(true);
 
-            Debug.Log($"[ScoreResult] Efficiency={score.Efficiency:F1} Stars={score.Stars} " +
+            AppLog.Info($"[ScoreResult] Efficiency={score.Efficiency:F1} Stars={score.Stars} " +
                       $"Cost={score.CostLevel:F4} BeatAlgo={score.BeatAlgorithm} Failed={score.AnyFailure}");
         }
 

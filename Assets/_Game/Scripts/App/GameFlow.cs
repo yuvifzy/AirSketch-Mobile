@@ -206,7 +206,7 @@ namespace AirSketch.App
             GameState prev = State;
             State = next;
 #if UNITY_5_3_OR_NEWER
-            UnityEngine.Debug.Log($"[GameFlow] {prev} -> {next}");
+            AppLog.Info($"[GameFlow] {prev} -> {next}");
 
             Action<GameState, GameState> handlers = OnStateChanged;
             if (handlers == null) return;

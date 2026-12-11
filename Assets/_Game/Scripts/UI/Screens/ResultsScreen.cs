@@ -117,7 +117,7 @@ namespace AirSketch.UI.Screens
             }
             finally
             {
-                Debug.Log("[Results] OnEnable done");
+                AppLog.Info("[Results] OnEnable done");
             }
         }
 

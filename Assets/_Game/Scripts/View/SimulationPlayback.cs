@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using AirSketch.App;
 using AirSketch.Sim.City;
 using AirSketch.Sim.Core;
 using AirSketch.Sim.Pathing;
@@ -220,7 +221,7 @@ namespace AirSketch.View
             LastScore = CostFunction.Evaluate(
                 results, _refs, _sim.NearMissCount, _sim.CongestionIndex, _scoreConfig);
             _completionPublished = true;
-            Debug.Log("[Results] playback completed");
+            AppLog.Info("[Results] playback completed");
             InvokeCompletedHandlers(LastScore);
         }
 

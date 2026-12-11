@@ -89,7 +89,7 @@ namespace AirSketch.UI
             int target = (int)id;
             bool isResults = id == ScreenId.Results;
             if (isResults)
-                Debug.Log("[Results] Show(Results) called");
+                AppLog.Info("[Results] Show(Results) called");
 
             try
             {
@@ -255,7 +255,7 @@ namespace AirSketch.UI
                 group = _screenRoots[target].GetComponent<CanvasGroup>();
 
             float alpha = group != null ? group.alpha : 0f;
-            Debug.Log($"[Results] visible={visible.ToString().ToLowerInvariant()} alpha={alpha:0.###}");
+            AppLog.Info($"[Results] visible={visible.ToString().ToLowerInvariant()} alpha={alpha:0.###}");
         }
 
         private void SetupStagger(GameObject root)
