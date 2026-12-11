@@ -63,14 +63,29 @@ namespace AirSketch.Editor
             light.intensity = 1.0f;
             lightGo.transform.rotation = Quaternion.Euler(50f, -30f, 0f);
 
-            // 1b. Gameplay World Root (CityView + Pointer + Drawer + Playback)
+            // 1b. Gameplay World Root (CityView + RealCityView + Pointers + Drawer + Playback)
             var worldGo = new GameObject("GameplayWorld");
-            var cityView = worldGo.AddComponent<CityView>();
+            var cityGo = new GameObject("CityView");
+            cityGo.transform.SetParent(worldGo.transform, false);
+            var cityView = cityGo.AddComponent<CityView>();
+
+            var realCityGo = new GameObject("RealCityView");
+            realCityGo.transform.SetParent(worldGo.transform, false);
+            var realCityView = realCityGo.AddComponent<RealCityView>();
+            realCityGo.SetActive(false);
+
             var pointer = worldGo.AddComponent<Map2DPointer>();
-            pointer.Initialize(cam, worldGo.transform);
+            pointer.Initialize(cam, cityGo.transform);
+            var realMapPointer = worldGo.AddComponent<RealMapPointer>();
             var arPointer = worldGo.AddComponent<ARPointerToMap>();
-            var drawer = worldGo.AddComponent<PathDrawingController>();
-            var playback = worldGo.AddComponent<SimulationPlayback>();
+
+            var drawerGo = new GameObject("PathDrawer");
+            drawerGo.transform.SetParent(worldGo.transform, false);
+            var drawer = drawerGo.AddComponent<PathDrawingController>();
+
+            var playbackGo = new GameObject("SimulationPlayback");
+            playbackGo.transform.SetParent(worldGo.transform, false);
+            var playback = playbackGo.AddComponent<SimulationPlayback>();
             BuildArRig(cam, theme, out ARBootstrap arBootstrap, out Camera arCamera,
                 out ARPlaneManager arPlaneManager, out ARRaycastManager arRaycastManager);
 
@@ -129,7 +144,9 @@ namespace AirSketch.Editor
                 scorerNormalization,
                 arPointer,
                 arBootstrap,
-                arPlacement);
+                arPlacement,
+                realCityView,
+                realMapPointer);
 
             string dir = Path.GetDirectoryName(ScenePath);
             if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
@@ -159,6 +176,7 @@ namespace AirSketch.Editor
                 return;
 
             GenerateVisualAssets.Generate();
+            CreateRealCityMaterials.Create();
             CreateUIAssets.Create();
             Create();
             CreateGameplayScene.Create();
@@ -300,18 +318,18 @@ namespace AirSketch.Editor
 
             int levelCount = 5;
 #if !FIVE_LEVEL_CUT
-            levelCount = 10;
+            levelCount = 12;
 #endif
             var nodes = new LevelSelectScreen.LevelNodeWidgets[levelCount];
             for (int i = 0; i < levelCount; i++)
             {
                 int id = i + 1;
-                float y = 600f - i * 130f;
+                float y = 640f - i * 116f;
                 float x = (i % 2 == 0) ? -90f : 90f; // route-map zig-zag
                 BrutalButton btn = CreateButton(root.transform, theme, $"Level {id}", theme.Blue, theme.Cream,
-                    new Vector2(x, y), new Vector2(640f, 76f));
-                TMP_Text meta = CreateText($"Meta_{id}", root.transform, "", 24f, theme.BodyFont, theme.Ink,
-                    new Vector2(x, y - 52f), new Vector2(640f, 34f));
+                    new Vector2(x, y), new Vector2(640f, 68f));
+                TMP_Text meta = CreateText($"Meta_{id}", root.transform, "", 22f, theme.BodyFont, theme.Ink,
+                    new Vector2(x, y - 46f), new Vector2(640f, 30f));
                 nodes[i] = new LevelSelectScreen.LevelNodeWidgets
                 {
                     LevelId = id,

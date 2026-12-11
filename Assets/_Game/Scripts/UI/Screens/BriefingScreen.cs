@@ -1,6 +1,8 @@
+using System.Threading.Tasks;
 using AirSketch.App;
 using AirSketch.Platform;
 using AirSketch.Sim.City;
+using AirSketch.Sim.Pathing;
 using AirSketch.Sim.Scoring;
 using AirSketch.View;
 using TMPro;
@@ -29,6 +31,11 @@ namespace AirSketch.UI.Screens
 
         private CityMapSnapshotRenderer _snapshotRenderer;
         private float _lastStartClickTime = -10f;
+        private readonly PhysicsConfig _realMapPhysics = new PhysicsConfig();
+        private int _preparedLevelId;
+        private RealMapLoadResult _preparedRealMap;
+        private Task<ReferenceMetrics> _refTask;
+        private bool _waitingForRoute;
 
         public void Configure(
             ScreenManager manager,
@@ -116,11 +123,35 @@ namespace AirSketch.UI.Screens
             if (_startButton != null)
                 _startButton.SetInteractable(_manager.GameFlow.State == GameState.Briefing);
 
+            _waitingForRoute = false;
+            CityData previewCity;
+            float wind;
+            if (LevelLoader.IsRealMapLevel(def.Id))
+            {
+                if (_preparedRealMap == null || _preparedLevelId != def.Id)
+                {
+                    _preparedLevelId = def.Id;
+                    _preparedRealMap = LevelLoader.LoadRealMap(def.Id, def.Drones, _realMapPhysics);
+                    CityData realCity = _preparedRealMap.City;
+                    PhysicsConfig.WeatherPreset realWeather = _preparedRealMap.Weather;
+                    PhysicsConfig physics = _realMapPhysics;
+                    float safetyMargin = LevelLoader.ToGenParams(def).SafetyMargin;
+                    _refTask = Task.Run(() => ReferenceMetrics.Compute(realCity, physics, realWeather, safetyMargin));
+                }
+                previewCity = _preparedRealMap.City;
+                wind = _preparedRealMap.Weather.WindStrength;
+            }
+            else
+            {
+                _preparedRealMap = null;
+                _refTask = null;
+                GenParams gp = LevelLoader.ToGenParams(def);
+                previewCity = CityGenerator.Generate(gp, def.Seed);
+                wind = PhysicsConfig.GetPreset(string.IsNullOrEmpty(def.Weather) ? "clear" : def.Weather).WindStrength;
+            }
+
             if (_miniMapImage != null)
             {
-                GenParams gp = LevelLoader.ToGenParams(def);
-                CityData previewCity = CityGenerator.Generate(gp, def.Seed);
-                float wind = PhysicsConfig.GetPreset(string.IsNullOrEmpty(def.Weather) ? "clear" : def.Weather).WindStrength;
                 if (_snapshotRenderer == null) _snapshotRenderer = new CityMapSnapshotRenderer();
                 _miniMapImage.texture = _snapshotRenderer.Render(previewCity, 512, wind);
             }
@@ -162,6 +193,20 @@ namespace AirSketch.UI.Screens
             _lastStartClickTime = now;
 
             if (_startButton != null) _startButton.SetInteractable(false);
+
+            LevelDef def = _manager.GameFlow.SelectedLevel;
+            if (def != null && LevelLoader.IsRealMapLevel(def.Id) && _refTask != null)
+            {
+                if (!_refTask.IsCompleted)
+                {
+                    _waitingForRoute = true;
+                    _manager.ShowToast("Preparing route...", _manager.Theme.Amber);
+                    return;
+                }
+                if (_refTask.IsCompletedSuccessfully)
+                    _manager.GameFlow.SetPreparedRealMapData(def.Id, _preparedRealMap, _refTask.Result);
+            }
+
             if (_manager.GameFlow.UseArMode)
             {
                 if (_arBootstrap == null)
@@ -213,6 +258,23 @@ namespace AirSketch.UI.Screens
             _manager.ShowToast(
                 $"Planning {_manager.GameFlow.SelectedLevel.Name} ({(useArMode ? "AR" : "2D")})",
                 _manager.Theme.Green);
+        }
+
+        private void Update()
+        {
+            if (!_waitingForRoute || _refTask == null || !_refTask.IsCompleted)
+                return;
+
+            _waitingForRoute = false;
+            if (_manager == null || _manager.GameFlow == null ||
+                _manager.GameFlow.State != GameState.Briefing)
+                return;
+
+            LevelDef def = _manager.GameFlow.SelectedLevel;
+            if (def != null && _refTask.IsCompletedSuccessfully)
+                _manager.GameFlow.SetPreparedRealMapData(def.Id, _preparedRealMap, _refTask.Result);
+
+            StartPlanning();
         }
 
         private void OnDestroy()

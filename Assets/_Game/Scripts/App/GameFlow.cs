@@ -31,11 +31,16 @@ namespace AirSketch.App
         private readonly PhysicsConfig _physics;
         private readonly ScoreConfig _scoreConfig;
 
+        private int _preparedLevelId;
+        private RealMapLoadResult _preparedRealMap;
+        private ReferenceMetrics _preparedRefs;
+
         public GameState State { get; private set; } = GameState.Menu;
         public SaveData SaveData { get; private set; }
         public LevelDef SelectedLevel { get; private set; }
         public bool UseArMode { get; private set; }
         public CityData CurrentCity { get; private set; }
+        public RealMapLoadResult CurrentRealMap { get; private set; }
         public ReferenceMetrics ReferenceMetrics { get; private set; }
         public PhysicsConfig.WeatherPreset CurrentWeather { get; private set; }
         public IReadOnlyList<IReadOnlyList<Vec2>> DrawnPaths { get; private set; }
@@ -189,6 +194,13 @@ namespace AirSketch.App
             SaveData = data ?? throw new ArgumentNullException(nameof(data));
         }
 
+        public void SetPreparedRealMapData(int levelId, RealMapLoadResult realMap, ReferenceMetrics refs)
+        {
+            _preparedLevelId = levelId;
+            _preparedRealMap = realMap;
+            _preparedRefs = refs;
+        }
+
         private void TransitionTo(GameState next)
         {
             GameState prev = State;
@@ -222,12 +234,33 @@ namespace AirSketch.App
                 throw new InvalidOperationException("No level selected.");
 
             GenParams genParams = LevelLoader.ToGenParams(SelectedLevel);
-            CurrentWeather = PhysicsConfig.GetPreset(
-                string.IsNullOrEmpty(SelectedLevel.Weather) ? "clear" : SelectedLevel.Weather);
 
-            CurrentCity = CityGenerator.Generate(genParams, SelectedLevel.Seed, _physics);
-            ReferenceMetrics = ReferenceMetrics.Compute(
-                CurrentCity, _physics, CurrentWeather, genParams.SafetyMargin);
+            if (_preparedRealMap != null && _preparedRefs != null && _preparedLevelId == SelectedLevel.Id)
+            {
+                CurrentRealMap = _preparedRealMap;
+                CurrentCity = _preparedRealMap.City;
+                CurrentWeather = _preparedRealMap.Weather;
+                ReferenceMetrics = _preparedRefs;
+                _preparedRealMap = null;
+                _preparedRefs = null;
+            }
+            else if (LevelLoader.IsRealMapLevel(SelectedLevel.Id))
+            {
+                CurrentRealMap = LevelLoader.LoadRealMap(SelectedLevel.Id, SelectedLevel.Drones, _physics);
+                CurrentCity = CurrentRealMap.City;
+                CurrentWeather = CurrentRealMap.Weather;
+                ReferenceMetrics = ReferenceMetrics.Compute(
+                    CurrentCity, _physics, CurrentWeather, genParams.SafetyMargin);
+            }
+            else
+            {
+                CurrentRealMap = null;
+                CurrentWeather = PhysicsConfig.GetPreset(
+                    string.IsNullOrEmpty(SelectedLevel.Weather) ? "clear" : SelectedLevel.Weather);
+                CurrentCity = CityGenerator.Generate(genParams, SelectedLevel.Seed, _physics);
+                ReferenceMetrics = ReferenceMetrics.Compute(
+                    CurrentCity, _physics, CurrentWeather, genParams.SafetyMargin);
+            }
 
             DrawnPaths = null;
             LaunchDelays = new float[CurrentCity.Drones.Count];

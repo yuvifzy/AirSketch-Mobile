@@ -23,8 +23,10 @@ namespace AirSketch.UI
         [SerializeField] private ScreenManager _screenManager;
         [SerializeField] private GameObject _worldRoot;
         [SerializeField] private CityView _cityView;
+        [SerializeField] private RealCityView _realCityView;
         [SerializeField] private TopDownCameraFitter _cameraFitter;
         [SerializeField] private Map2DPointer _pointer;
+        [SerializeField] private RealMapPointer _realMapPointer;
         [SerializeField] private ARPointerToMap _arPointer;
         [SerializeField] private PathDrawingController _drawer;
         [SerializeField] private SimulationPlayback _playback;
@@ -55,13 +57,17 @@ namespace AirSketch.UI
             TextAsset scorerNormalization = null,
             ARPointerToMap arPointer = null,
             ARBootstrap arBootstrap = null,
-            ARPlacementController arPlacement = null)
+            ARPlacementController arPlacement = null,
+            RealCityView realCityView = null,
+            RealMapPointer realMapPointer = null)
         {
             _screenManager = screenManager;
             _worldRoot = worldRoot;
             _cityView = cityView;
+            _realCityView = realCityView;
             _cameraFitter = cameraFitter;
             _pointer = pointer;
+            _realMapPointer = realMapPointer;
             _drawer = drawer;
             _playback = playback;
             _hud = hud;
@@ -71,6 +77,15 @@ namespace AirSketch.UI
             _arPointer = arPointer;
             _arBootstrap = arBootstrap;
             _arPlacement = arPlacement;
+        }
+
+        public static bool IsRealMapLevel(int levelId) => LevelLoader.IsRealMapLevel(levelId);
+
+        public IPointerToMap SelectPointerForLevel(int levelId, bool arPlacement)
+        {
+            if (arPlacement)
+                return SelectPointerForMode(true);
+            return IsRealMapLevel(levelId) ? _realMapPointer : _pointer;
         }
 
         private void Start()
@@ -135,15 +150,70 @@ namespace AirSketch.UI
             if (_worldRoot != null)
                 _worldRoot.SetActive(true);
 
-            _cityView.Build(city, flow.CurrentWeather.WindStrength);
+            bool isRealMap = IsRealMapLevel(def.Id) && !arPlacement && flow.CurrentRealMap != null;
+            if (_cityView != null) _cityView.gameObject.SetActive(!isRealMap);
+            if (_realCityView != null) _realCityView.gameObject.SetActive(isRealMap);
+
             _screenManager.Show(ScreenId.Gameplay);
-            IPointerToMap pointerToMap = SelectPointerForMode(arPlacement);
-            if (!arPlacement)
+            IPointerToMap pointerToMap = SelectPointerForLevel(def.Id, arPlacement);
+
+            if (isRealMap)
             {
+                RealMapLoadResult realMap = flow.CurrentRealMap;
                 _worldRoot.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
                 _worldRoot.transform.localScale = Vector3.one;
-                _cameraFitter.Fit(city.MapSize, _hud.MapViewport);
-                _pointer.Initialize(Camera.main, _cityView.transform);
+
+                if (_realCityView != null)
+                    _realCityView.Build(realMap, MapTheme.LightTheme);
+
+                Vector3 simOrigin = new Vector3(
+                    -(float)realMap.WidthMeters * 0.5f,
+                    0f,
+                    -(float)realMap.HeightMeters * 0.5f);
+                Vector3 simScale = Vector3.one * realMap.CellSizeMeters;
+
+                if (_drawer != null && _drawer.transform != _worldRoot.transform)
+                {
+                    _drawer.transform.SetPositionAndRotation(simOrigin, Quaternion.identity);
+                    _drawer.transform.localScale = simScale;
+                }
+                if (_playback != null && _playback.transform != _worldRoot.transform)
+                {
+                    _playback.transform.SetPositionAndRotation(simOrigin, Quaternion.identity);
+                    _playback.transform.localScale = simScale;
+                }
+
+                _cameraFitter.FitRealMap((float)realMap.WidthMeters, (float)realMap.HeightMeters);
+                if (_realMapPointer != null)
+                {
+                    _realMapPointer.Initialize(
+                        Camera.main,
+                        (float)realMap.WidthMeters,
+                        (float)realMap.HeightMeters,
+                        realMap.CellSizeMeters);
+                }
+            }
+            else
+            {
+                if (_drawer != null && _drawer.transform != _worldRoot.transform)
+                {
+                    _drawer.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+                    _drawer.transform.localScale = Vector3.one;
+                }
+                if (_playback != null && _playback.transform != _worldRoot.transform)
+                {
+                    _playback.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+                    _playback.transform.localScale = Vector3.one;
+                }
+
+                _cityView.Build(city, flow.CurrentWeather.WindStrength);
+                if (!arPlacement)
+                {
+                    _worldRoot.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+                    _worldRoot.transform.localScale = Vector3.one;
+                    _cameraFitter.Fit(city.MapSize, _hud.MapViewport);
+                    _pointer.Initialize(Camera.main, _cityView.transform);
+                }
             }
 
             InitializePathDrawing(city, def, flow, pointerToMap, !arPlacement);
