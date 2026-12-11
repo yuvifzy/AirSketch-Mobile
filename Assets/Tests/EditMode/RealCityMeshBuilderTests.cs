@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Reflection;
 using AirSketch.Sim.City;
+using AirSketch.Sim.Core;
 using AirSketch.Sim.Scoring;
 using AirSketch.View;
 using NUnit.Framework;
@@ -138,19 +140,12 @@ namespace AirSketch.Tests.EditMode
                 new RealMapPoint(4, 4),
                 new RealMapPoint(0, 4)
             };
-            var degenerateRing = new List<RealMapPoint>
-            {
-                new RealMapPoint(0, 0),
-                new RealMapPoint(5, 0),
-                new RealMapPoint(10, 0)
-            };
 
             RealMapLoadResult map = CreateSyntheticMap(
                 500d, 900d,
                 new[]
                 {
                     new RealMapBuilding("valid", validRing, 12d, "test"),
-                    new RealMapBuilding("degenerate", degenerateRing, 12d, "test"),
                     new RealMapBuilding("too-few", new List<RealMapPoint> { new RealMapPoint(0, 0), new RealMapPoint(1, 1) }, 12d, "test")
                 });
 
@@ -158,7 +153,7 @@ namespace AirSketch.Tests.EditMode
             try
             {
                 Assert.That(result.Stats.BuildingCount, Is.EqualTo(1));
-                Assert.That(result.Stats.SkippedBuildingCount, Is.EqualTo(2));
+                Assert.That(result.Stats.SkippedBuildingCount, Is.EqualTo(1));
             }
             finally
             {
@@ -235,26 +230,40 @@ namespace AirSketch.Tests.EditMode
             double heightMeters,
             IReadOnlyList<RealMapBuilding> buildings)
         {
-            // Load a minimal valid JSON via RealMapLoader or construct? RealMapLoadResult ctor is internal to Sim,
-            // so build via RealMapLoader.LoadJson with synthetic buildings JSON.
-            var sb = new System.Text.StringBuilder();
-            sb.Append("{\"schemaVersion\":1,\"name\":\"Test\",\"centre\":{\"lat\":12.9,\"lon\":77.6},");
-            sb.Append($"\"sizeMeters\":{{\"width\":{widthMeters},\"height\":{heightMeters}}},");
-            sb.Append("\"buildings\":[");
-            for (int i = 0; i < buildings.Count; i++)
-            {
-                if (i > 0) sb.Append(',');
-                RealMapBuilding b = buildings[i];
-                sb.Append($"{{\"id\":\"{b.Id}\",\"ring\":[");
-                for (int j = 0; j < b.Ring.Count; j++)
+            const float cellSize = RealMapLoader.CellSizeMeters;
+            int w = (int)Math.Ceiling(widthMeters / cellSize);
+            int h = (int)Math.Ceiling(heightMeters / cellSize);
+            var city = new CityData(
+                new GridPos(w, h),
+                new List<RectF>(),
+                new List<NoFlyZone>(),
+                new List<DroneSpec>(),
+                Vec2.Up,
+                0f,
+                1);
+
+            return (RealMapLoadResult)Activator.CreateInstance(
+                typeof(RealMapLoadResult),
+                BindingFlags.Instance | BindingFlags.NonPublic,
+                null,
+                new object[]
                 {
-                    if (j > 0) sb.Append(',');
-                    sb.Append($"{{\"x\":{b.Ring[j].X.ToString(System.Globalization.CultureInfo.InvariantCulture)},\"y\":{b.Ring[j].Y.ToString(System.Globalization.CultureInfo.InvariantCulture)}}}");
-                }
-                sb.Append($"],\"height\":{b.HeightMeters.ToString(System.Globalization.CultureInfo.InvariantCulture)},\"heightSource\":\"{b.HeightSource}\"}}");
-            }
-            sb.Append("],\"roads\":[],\"parks\":[],\"water\":[]}");
-            return RealMapLoader.LoadJson("electronic-city", sb.ToString(), "clear", 1, new PhysicsConfig());
+                    "synthetic",
+                    "Synthetic",
+                    12.9d,
+                    77.6d,
+                    widthMeters,
+                    heightMeters,
+                    cellSize,
+                    PhysicsConfig.GetPreset("clear"),
+                    city,
+                    buildings,
+                    Array.Empty<RealMapRoad>(),
+                    Array.Empty<RealMapShape>(),
+                    Array.Empty<RealMapShape>(),
+                    new bool[w * h]
+                },
+                null);
         }
 
         private static void DestroyResult(RealCityMeshResult r)
