@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using AirSketch.App;
@@ -156,6 +157,158 @@ namespace AirSketch.Tests.EditMode
                 if (res.Parks != null) Object.DestroyImmediate(res.Parks);
                 if (res.Water != null) Object.DestroyImmediate(res.Water);
                 if (res.Ground != null) Object.DestroyImmediate(res.Ground);
+            }
+        }
+
+        [TestCase(9f / 16f, "9:16")]
+        [TestCase(9f / 20f, "9:20")]
+        public void FitCameraCover_FourCornerRaysHitExtendedGround(float aspect, string label)
+        {
+            const float width = 500f;
+            const float height = 900f;
+            float extHalfW = width * 0.5f * RealCityView.ExtendedGroundScale;
+            float extHalfH = height * 0.5f * RealCityView.ExtendedGroundScale;
+
+            TopDownCameraFitter.FitCameraCover(
+                width, height, aspect,
+                TopDownCameraFitter.RealMapDefaultFov,
+                TopDownCameraFitter.RealMapTiltDegrees,
+                new Vector3(-150f, 0f, -250f),
+                new Vector3(150f, 0f, 250f),
+                TopDownCameraFitter.SafeTopFraction,
+                TopDownCameraFitter.SafeBottomFraction,
+                out Vector3 pos, out Quaternion rot);
+
+            var camGo = new GameObject("TestCoverCam");
+            try
+            {
+                var cam = camGo.AddComponent<Camera>();
+                cam.orthographic = false;
+                cam.fieldOfView = TopDownCameraFitter.RealMapDefaultFov;
+                cam.aspect = aspect;
+                cam.nearClipPlane = 1f;
+                cam.farClipPlane = 6000f;
+                camGo.transform.SetPositionAndRotation(pos, rot);
+
+                var groundPlane = new Plane(Vector3.up, new Vector3(0f, -0.05f, 0f));
+                Vector3[] corners =
+                {
+                    new Vector3(0f, 0f, 0f),
+                    new Vector3(1f, 0f, 0f),
+                    new Vector3(0f, 1f, 0f),
+                    new Vector3(1f, 1f, 0f)
+                };
+
+                for (int i = 0; i < 4; i++)
+                {
+                    Ray ray = cam.ViewportPointToRay(corners[i]);
+                    Assert.That(groundPlane.Raycast(ray, out float enter), Is.True, $"{label} corner {i} missed plane");
+                    Vector3 hit = ray.GetPoint(enter);
+                    Assert.That(Mathf.Abs(hit.x), Is.LessThanOrEqualTo(extHalfW), $"{label} corner {i} X out of extended ground");
+                    Assert.That(Mathf.Abs(hit.z), Is.LessThanOrEqualTo(extHalfH), $"{label} corner {i} Z out of extended ground");
+                }
+            }
+            finally
+            {
+                Object.DestroyImmediate(camGo);
+            }
+        }
+
+        [TestCase(11, 9f / 16f)]
+        [TestCase(11, 9f / 20f)]
+        [TestCase(12, 9f / 16f)]
+        [TestCase(12, 9f / 20f)]
+        public void FitCameraCover_BothPadsProjectInsideSafeScreenRect(int levelId, float aspect)
+        {
+            string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+            RealMapLoadResult map = RealMapLoader.LoadRegistered(levelId, projectRoot, 1, new PhysicsConfig());
+
+            var pads = new List<Vector3>(2);
+            RealCityView.CollectPadWorldPositions(map, pads);
+            Assert.That(pads.Count, Is.EqualTo(2));
+
+            TopDownCameraFitter.FitCameraCover(
+                (float)map.WidthMeters, (float)map.HeightMeters, aspect,
+                TopDownCameraFitter.RealMapDefaultFov,
+                TopDownCameraFitter.RealMapTiltDegrees,
+                pads,
+                TopDownCameraFitter.SafeTopFraction,
+                TopDownCameraFitter.SafeBottomFraction,
+                out Vector3 pos, out Quaternion rot);
+
+            var camGo = new GameObject("TestSafePadCam");
+            try
+            {
+                var cam = camGo.AddComponent<Camera>();
+                cam.orthographic = false;
+                cam.fieldOfView = TopDownCameraFitter.RealMapDefaultFov;
+                cam.aspect = aspect;
+                cam.nearClipPlane = 1f;
+                cam.farClipPlane = 6000f;
+                camGo.transform.SetPositionAndRotation(pos, rot);
+
+                for (int i = 0; i < pads.Count; i++)
+                {
+                    Vector3 vp = cam.WorldToViewportPoint(pads[i]);
+                    Assert.That(vp.z, Is.GreaterThan(0f));
+                    Assert.That(vp.x, Is.InRange(0.04f, 0.96f), $"Pad {i} vpX={vp.x}");
+                    Assert.That(vp.y, Is.InRange(TopDownCameraFitter.SafeBottomFraction, 1f - TopDownCameraFitter.SafeTopFraction),
+                        $"Pad {i} vpY={vp.y}");
+                }
+            }
+            finally
+            {
+                Object.DestroyImmediate(camGo);
+            }
+        }
+
+        [Test]
+        public void MapTheme_GroundRoadParkWater_ArePairwiseDistinct()
+        {
+            const float minThemeColorDistance = 0.30f;
+            MapTheme t = MapTheme.LightTheme;
+            Color[] cols = { t.Ground, t.Road, t.Park, t.Water };
+            string[] names = { "Ground", "Road", "Park", "Water" };
+
+            for (int i = 0; i < cols.Length; i++)
+            {
+                for (int j = i + 1; j < cols.Length; j++)
+                {
+                    float dr = cols[i].r - cols[j].r;
+                    float dg = cols[i].g - cols[j].g;
+                    float db = cols[i].b - cols[j].b;
+                    float dist = Mathf.Sqrt(dr * dr + dg * dg + db * db);
+                    Assert.That(dist, Is.GreaterThanOrEqualTo(minThemeColorDistance),
+                        $"{names[i]} vs {names[j]} distance {dist:F3} < {minThemeColorDistance}");
+                }
+            }
+        }
+
+        [Test]
+        public void Levels1To10_CameraAndCityViewUntouched_AndHeightScaleOnlyOnRealMaps()
+        {
+            Assert.That(RealCityView.HeightScale, Is.EqualTo(1.6f));
+            Assert.That(RealCityView.MinBuildingHeightMeters, Is.EqualTo(8.0f));
+            Assert.That(RealCityMeshBuilder.HeightScale, Is.EqualTo(1.0f));
+
+            var go = new GameObject("TestProcCity");
+            try
+            {
+                var cam = go.AddComponent<Camera>();
+                var fitter = go.AddComponent<TopDownCameraFitter>();
+                fitter.Fit(new GridPos(24, 36));
+                Assert.That(cam.orthographic, Is.True);
+                Assert.That(cam.transform.rotation.eulerAngles.x, Is.EqualTo(90f).Within(1e-3f));
+
+                var cityView = go.AddComponent<CityView>();
+                CityData city = CityGenerator.Generate(new GenParams(new GridPos(24, 36), 1, 10f, 1, 0.15f, Vec2.Right, 0f, "dense"), 1);
+                cityView.Build(city);
+                var mr = go.GetComponent<MeshRenderer>();
+                Assert.That(mr.sharedMaterial, Is.Not.Null);
+            }
+            finally
+            {
+                Object.DestroyImmediate(go);
             }
         }
     }
