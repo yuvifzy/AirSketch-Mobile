@@ -39,6 +39,7 @@ namespace AirSketch.UI
 
         private readonly PhysicsConfig _physics = new PhysicsConfig();
         private readonly ScoreConfig _scoreConfig = new ScoreConfig();
+        private readonly List<Vector3> _padPosScratch = new List<Vector3>(6);
         private IScoreSource _scoreSource;
         private bool _wired;
         private bool _arPlacementPrepared;
@@ -183,7 +184,11 @@ namespace AirSketch.UI
                     _playback.transform.localScale = simScale;
                 }
 
-                _cameraFitter.FitRealMap((float)realMap.WidthMeters, (float)realMap.HeightMeters);
+                if (Camera.main != null)
+                    Camera.main.backgroundColor = MapTheme.LightTheme.SkyColor;
+
+                RealCityView.CollectPadWorldPositions(realMap, _padPosScratch);
+                _cameraFitter.FitRealMap((float)realMap.WidthMeters, (float)realMap.HeightMeters, _padPosScratch);
                 if (_realMapPointer != null)
                 {
                     _realMapPointer.Initialize(
@@ -209,6 +214,8 @@ namespace AirSketch.UI
                 _cityView.Build(city, flow.CurrentWeather.WindStrength);
                 if (!arPlacement)
                 {
+                    if (Camera.main != null && _screenManager.Theme != null)
+                        Camera.main.backgroundColor = _screenManager.Theme.Cream;
                     _worldRoot.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
                     _worldRoot.transform.localScale = Vector3.one;
                     _cameraFitter.Fit(city.MapSize, _hud.MapViewport);

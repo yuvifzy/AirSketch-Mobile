@@ -7,11 +7,18 @@ namespace AirSketch.View
 {
     /// <summary>
     /// Renders a 3D real-map city (<see cref="RealMapLoadResult"/>) as 5 combined mesh groups
-    /// (Buildings, Roads, Parks, Water, Ground) plus start/goal pads and no-fly zones
-    /// centred at the world origin.
+    /// (Buildings, Roads, Parks, Water, Ground), an extended surrounding ground quad,
+    /// large pulsing start/goal pads with 60 m vertical light beams, and translucent no-fly zones.
     /// </summary>
     public sealed class RealCityView : MonoBehaviour
     {
+        public const float HeightScale = 1.6f;
+        public const float MinBuildingHeightMeters = 8.0f;
+        public const float ExtendedGroundScale = 6.0f;
+        public const float PadVisualRadiusMeters = 18.0f;
+        public const float PadBeamHeightMeters = 60.0f;
+        public const float PadBeamRadiusMeters = 2.4f;
+
         private static readonly string[] GroupNames =
         {
             "Buildings",
@@ -26,13 +33,19 @@ namespace AirSketch.View
         private readonly Material[] _fallbackMats = new Material[5];
         private MaterialPropertyBlock _propBlock;
 
+        private MeshFilter _extGroundFilter;
+        private MeshRenderer _extGroundRenderer;
+
         private MeshFilter _padsFilter;
         private MeshRenderer _padsRenderer;
-        private Material _padsMat;
-
         private MeshFilter _zonesFilter;
         private MeshRenderer _zonesRenderer;
-        private Material _zonesMat;
+        private Material _sharedUnlitMat;
+
+        private readonly List<GameObject> _pulseRingGos = new List<GameObject>(6);
+        private readonly List<MeshRenderer> _pulseRingRenderers = new List<MeshRenderer>(6);
+        private readonly List<Color> _pulseRingColors = new List<Color>(6);
+        private Mesh _pulseRingMesh;
 
         public RealCityMeshStats LastStats { get; private set; }
 
@@ -47,8 +60,19 @@ namespace AirSketch.View
 
             EnsureChildren();
 
-            RealCityMeshResult result = RealCityMeshBuilder.Build(map, theme);
+            RealCityMeshResult result = RealCityMeshBuilder.Build(
+                map, theme, HeightScale, MinBuildingHeightMeters);
             LastStats = result.Stats;
+
+            int totalTris = result.Stats.BuildingTriangles
+                          + result.Stats.RoadTriangles
+                          + result.Stats.ParkTriangles
+                          + result.Stats.WaterTriangles
+                          + result.Stats.GroundTriangles;
+            Debug.Log(
+                $"[RealCity] {map.Slug}: TotalTris={totalTris} " +
+                $"(Buildings={result.Stats.BuildingTriangles}, Roads={result.Stats.RoadTriangles}, " +
+                $"Parks={result.Stats.ParkTriangles}, Water={result.Stats.WaterTriangles}, Ground={result.Stats.GroundTriangles})");
 
             Mesh[] meshes = { result.Buildings, result.Roads, result.Parks, result.Water, result.Ground };
             for (int i = 0; i < 5; i++)
@@ -63,7 +87,46 @@ namespace AirSketch.View
                 _groupRenderers[i].SetPropertyBlock(_propBlock);
             }
 
-            RebuildPadsAndZones(map);
+            RebuildExtendedGround(map, theme);
+            RebuildPadsAndZones(map, theme);
+        }
+
+        public static void CollectPadWorldPositions(RealMapLoadResult map, List<Vector3> outPositions)
+        {
+            outPositions.Clear();
+            if (map == null || map.City == null || map.City.Drones == null) return;
+
+            float cellSize = map.CellSizeMeters;
+            float halfW = (float)map.WidthMeters * 0.5f;
+            float halfH = (float)map.HeightMeters * 0.5f;
+
+            for (int i = 0; i < map.City.Drones.Count; i++)
+            {
+                DroneSpec d = map.City.Drones[i];
+                outPositions.Add(new Vector3(d.Start.Center.X * cellSize - halfW, 0f, d.Start.Center.Y * cellSize - halfH));
+                outPositions.Add(new Vector3(d.Goal.Center.X * cellSize - halfW, 0f, d.Goal.Center.Y * cellSize - halfH));
+            }
+        }
+
+        private void Update()
+        {
+            if (_pulseRingGos.Count == 0 || _propBlock == null) return;
+            float t = Time.time;
+
+            for (int i = 0; i < _pulseRingGos.Count; i++)
+            {
+                GameObject go = _pulseRingGos[i];
+                if (go == null) continue;
+                float frac = Mathf.Repeat(t * 0.55f + i * 0.25f, 1f);
+                float scale = Mathf.Lerp(1.0f, 1.55f, frac);
+                go.transform.localScale = new Vector3(scale, 1f, scale);
+
+                Color c = _pulseRingColors[i];
+                c.a = (1f - frac) * 0.72f;
+                _propBlock.Clear();
+                _propBlock.SetColor("_Color", c);
+                _pulseRingRenderers[i].SetPropertyBlock(_propBlock);
+            }
         }
 
         private void EnsureChildren()
@@ -96,16 +159,29 @@ namespace AirSketch.View
                 _groupRenderers[i] = mr;
             }
 
+            if (_sharedUnlitMat == null)
+                _sharedUnlitMat = CityMeshBuilder.CreateVertexColorMaterial();
+
+            if (_extGroundFilter == null)
+            {
+                var egGo = new GameObject("ExtendedGround");
+                egGo.transform.SetParent(transform, false);
+                _extGroundFilter = egGo.AddComponent<MeshFilter>();
+                _extGroundRenderer = egGo.AddComponent<MeshRenderer>();
+                _extGroundRenderer.shadowCastingMode = ShadowCastingMode.Off;
+                _extGroundRenderer.receiveShadows = false;
+                _extGroundRenderer.sharedMaterial = _groupRenderers[4].sharedMaterial;
+            }
+
             if (_padsFilter == null)
             {
-                var padsGo = new GameObject("Pads");
+                var padsGo = new GameObject("PadsAndBeams");
                 padsGo.transform.SetParent(transform, false);
                 _padsFilter = padsGo.AddComponent<MeshFilter>();
                 _padsRenderer = padsGo.AddComponent<MeshRenderer>();
                 _padsRenderer.shadowCastingMode = ShadowCastingMode.Off;
                 _padsRenderer.receiveShadows = false;
-                _padsMat = CityMeshBuilder.CreateVertexColorMaterial();
-                _padsRenderer.sharedMaterial = _padsMat;
+                _padsRenderer.sharedMaterial = _sharedUnlitMat;
             }
 
             if (_zonesFilter == null)
@@ -116,53 +192,85 @@ namespace AirSketch.View
                 _zonesRenderer = zonesGo.AddComponent<MeshRenderer>();
                 _zonesRenderer.shadowCastingMode = ShadowCastingMode.Off;
                 _zonesRenderer.receiveShadows = false;
-                _zonesMat = CityMeshBuilder.CreateVertexColorMaterial();
-                _zonesRenderer.sharedMaterial = _zonesMat;
+                _zonesRenderer.sharedMaterial = _sharedUnlitMat;
             }
+
+            if (_pulseRingMesh == null)
+                _pulseRingMesh = BuildRingMesh(PadVisualRadiusMeters * 0.92f, PadVisualRadiusMeters * 1.12f, 32);
         }
 
-        private void RebuildPadsAndZones(RealMapLoadResult map)
+        private void RebuildExtendedGround(RealMapLoadResult map, MapTheme theme)
         {
+            float halfW = (float)map.WidthMeters * 0.5f * ExtendedGroundScale;
+            float halfH = (float)map.HeightMeters * 0.5f * ExtendedGroundScale;
+            const float y = -0.05f;
+
+            var verts = new List<Vector3>(4)
+            {
+                new Vector3(-halfW, y, -halfH),
+                new Vector3(-halfW, y,  halfH),
+                new Vector3( halfW, y,  halfH),
+                new Vector3( halfW, y, -halfH)
+            };
+            var colors = new List<Color32>(4)
+            {
+                theme.Ground, theme.Ground, theme.Ground, theme.Ground
+            };
+            var indices = new List<int>(6) { 0, 1, 2, 0, 2, 3 };
+
+            if (_extGroundFilter.sharedMesh != null) Destroy(_extGroundFilter.sharedMesh);
+            _extGroundFilter.sharedMesh = BuildMesh("ExtendedGroundMesh", verts, colors, indices);
+
+            _propBlock.Clear();
+            _propBlock.SetColor("_AmbientColor", theme.AmbientColor);
+            _propBlock.SetFloat("_LightIntensity", theme.LightIntensity);
+            _extGroundRenderer.SetPropertyBlock(_propBlock);
+        }
+
+        private void RebuildPadsAndZones(RealMapLoadResult map, MapTheme theme)
+        {
+            ClearPulseRings();
+
             float cellSize = map.CellSizeMeters;
             float halfW = (float)map.WidthMeters * 0.5f;
             float halfH = (float)map.HeightMeters * 0.5f;
 
-            // 1. Start / Goal pads (flat concentric discs)
-            var verts = new List<Vector3>(256);
-            var colors = new List<Color32>(256);
-            var indices = new List<int>(512);
+            var verts = new List<Vector3>(512);
+            var colors = new List<Color32>(512);
+            var indices = new List<int>(1024);
 
-            if (map.City.Drones != null)
+            IReadOnlyList<DroneSpec> drones = map.City.Drones;
+            if (drones != null)
             {
-                for (int i = 0; i < map.City.Drones.Count; i++)
+                bool multiDrone = drones.Count > 1;
+                for (int i = 0; i < drones.Count; i++)
                 {
-                    DroneSpec d = map.City.Drones[i];
-                    Color32 c = CityMeshBuilder.DroneColors[i % CityMeshBuilder.DroneColors.Length];
-                    AddPadDiscs(verts, colors, indices,
-                        d.Start.Center.X * cellSize - halfW,
-                        d.Start.Center.Y * cellSize - halfH,
-                        d.Start.Radius * cellSize, 0.12f, c);
-                    AddPadDiscs(verts, colors, indices,
-                        d.Goal.Center.X * cellSize - halfW,
-                        d.Goal.Center.Y * cellSize - halfH,
-                        d.Goal.Radius * cellSize, 0.12f, c);
+                    DroneSpec d = drones[i];
+                    Color32 accent = CityMeshBuilder.DroneColors[i % CityMeshBuilder.DroneColors.Length];
+                    Color32 startCol = multiDrone ? accent : theme.PadStartColor;
+                    Color32 goalCol = multiDrone ? accent : theme.PadGoalColor;
+
+                    float sx = d.Start.Center.X * cellSize - halfW;
+                    float sz = d.Start.Center.Y * cellSize - halfH;
+                    float gx = d.Goal.Center.X * cellSize - halfW;
+                    float gz = d.Goal.Center.Y * cellSize - halfH;
+
+                    AddPadAndBeam(verts, colors, indices, sx, sz, PadVisualRadiusMeters, startCol);
+                    AddPadAndBeam(verts, colors, indices, gx, gz, PadVisualRadiusMeters, goalCol);
+
+                    SpawnPulseRing($"StartPulse_{i}", sx, sz, startCol);
+                    SpawnPulseRing($"GoalPulse_{i}", gx, gz, goalCol);
                 }
             }
 
             if (_padsFilter.sharedMesh != null) Destroy(_padsFilter.sharedMesh);
-            _padsFilter.sharedMesh = BuildMesh("RealCityPads", verts, colors, indices);
+            _padsFilter.sharedMesh = BuildMesh("RealCityPadsAndBeams", verts, colors, indices);
 
-            // 2. No-fly zones (translucent flat discs / rectangles)
             verts.Clear();
             colors.Clear();
             indices.Clear();
 
-            var zoneCol = new Color32(
-                CityMeshBuilder.RedColor.r,
-                CityMeshBuilder.RedColor.g,
-                CityMeshBuilder.RedColor.b,
-                84);
-
+            Color32 zoneCol = theme.NoFlyZoneColor;
             if (map.City.Zones != null)
             {
                 for (int i = 0; i < map.City.Zones.Count; i++)
@@ -191,14 +299,101 @@ namespace AirSketch.View
             _zonesFilter.sharedMesh = BuildMesh("RealCityZones", verts, colors, indices);
         }
 
-        private static void AddPadDiscs(
-            List<Vector3> verts, List<Color32> colors, List<int> indices,
-            float cx, float cz, float radius, float y, Color32 col)
+        private void SpawnPulseRing(string name, float x, float z, Color32 col)
         {
-            AddDiscXZ(verts, colors, indices, cx, cz, radius + 0.35f, y, 28, CityMeshBuilder.InkColor);
-            AddDiscXZ(verts, colors, indices, cx, cz, radius, y + 0.02f, 28, col);
-            AddDiscXZ(verts, colors, indices, cx, cz, radius * 0.72f, y + 0.04f, 24, CityMeshBuilder.CreamColor);
-            AddDiscXZ(verts, colors, indices, cx, cz, radius * 0.56f, y + 0.06f, 24, col);
+            var go = new GameObject(name);
+            go.transform.SetParent(transform, false);
+            go.transform.localPosition = new Vector3(x, 0.22f, z);
+            var mf = go.AddComponent<MeshFilter>();
+            mf.sharedMesh = _pulseRingMesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.shadowCastingMode = ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            mr.sharedMaterial = _sharedUnlitMat;
+
+            _pulseRingGos.Add(go);
+            _pulseRingRenderers.Add(mr);
+            _pulseRingColors.Add(col);
+        }
+
+        private void ClearPulseRings()
+        {
+            for (int i = 0; i < _pulseRingGos.Count; i++)
+                if (_pulseRingGos[i] != null) Destroy(_pulseRingGos[i]);
+            _pulseRingGos.Clear();
+            _pulseRingRenderers.Clear();
+            _pulseRingColors.Clear();
+        }
+
+        private static void AddPadAndBeam(
+            List<Vector3> verts, List<Color32> colors, List<int> indices,
+            float cx, float cz, float radius, Color32 col)
+        {
+            var white = new Color32(255, 255, 255, 255);
+            var dark = new Color32(17, 17, 17, 255);
+
+            AddDiscXZ(verts, colors, indices, cx, cz, radius + 1.4f, 0.14f, 32, dark);
+            AddDiscXZ(verts, colors, indices, cx, cz, radius, 0.16f, 32, col);
+            AddDiscXZ(verts, colors, indices, cx, cz, radius * 0.62f, 0.18f, 28, white);
+            AddDiscXZ(verts, colors, indices, cx, cz, radius * 0.44f, 0.20f, 24, col);
+
+            // Thin translucent vertical light beam (~60 m tall)
+            var beamBaseCol = new Color32(col.r, col.g, col.b, 110);
+            var beamTopCol = new Color32(col.r, col.g, col.b, 0);
+            AddCrossedBeamQuad(verts, colors, indices, cx, cz, PadBeamRadiusMeters, PadBeamHeightMeters, beamBaseCol, beamTopCol, 0f);
+            AddCrossedBeamQuad(verts, colors, indices, cx, cz, PadBeamRadiusMeters, PadBeamHeightMeters, beamBaseCol, beamTopCol, Mathf.PI * 0.5f);
+        }
+
+        private static void AddCrossedBeamQuad(
+            List<Vector3> verts, List<Color32> colors, List<int> indices,
+            float cx, float cz, float halfW, float height, Color32 baseCol, Color32 topCol, float angleRad)
+        {
+            float dx = Mathf.Cos(angleRad) * halfW;
+            float dz = Mathf.Sin(angleRad) * halfW;
+
+            int v = verts.Count;
+            verts.Add(new Vector3(cx - dx, 0.20f, cz - dz));
+            verts.Add(new Vector3(cx + dx, 0.20f, cz + dz));
+            verts.Add(new Vector3(cx + dx, height, cz + dz));
+            verts.Add(new Vector3(cx - dx, height, cz - dz));
+
+            colors.Add(baseCol); colors.Add(baseCol);
+            colors.Add(topCol);  colors.Add(topCol);
+
+            // Double-sided so visible from any yaw
+            indices.Add(v); indices.Add(v + 1); indices.Add(v + 2);
+            indices.Add(v); indices.Add(v + 2); indices.Add(v + 3);
+            indices.Add(v); indices.Add(v + 2); indices.Add(v + 1);
+            indices.Add(v); indices.Add(v + 3); indices.Add(v + 2);
+        }
+
+        private static Mesh BuildRingMesh(float rIn, float rOut, int segs)
+        {
+            var verts = new List<Vector3>((segs + 1) * 2);
+            var colors = new List<Color32>((segs + 1) * 2);
+            var indices = new List<int>(segs * 6);
+            var white = new Color32(255, 255, 255, 255);
+
+            float step = Mathf.PI * 2f / segs;
+            for (int i = 0; i <= segs; i++)
+            {
+                float a = i * step;
+                float ca = Mathf.Cos(a);
+                float sa = Mathf.Sin(a);
+                verts.Add(new Vector3(ca * rIn, 0f, sa * rIn));
+                verts.Add(new Vector3(ca * rOut, 0f, sa * rOut));
+                colors.Add(white);
+                colors.Add(white);
+            }
+
+            for (int i = 0; i < segs; i++)
+            {
+                int b = i * 2;
+                indices.Add(b); indices.Add(b + 1); indices.Add(b + 3);
+                indices.Add(b); indices.Add(b + 3); indices.Add(b + 2);
+            }
+
+            return BuildMesh("PadPulseRingMesh", verts, colors, indices);
         }
 
         private static void AddQuadXZ(
@@ -252,6 +447,8 @@ namespace AirSketch.View
 
         private void OnDestroy()
         {
+            ClearPulseRings();
+            if (_pulseRingMesh != null) Destroy(_pulseRingMesh);
             for (int i = 0; i < 5; i++)
             {
                 if (_groupFilters[i] != null && _groupFilters[i].sharedMesh != null)
@@ -259,10 +456,10 @@ namespace AirSketch.View
                 if (_fallbackMats[i] != null)
                     Destroy(_fallbackMats[i]);
             }
+            if (_extGroundFilter != null && _extGroundFilter.sharedMesh != null) Destroy(_extGroundFilter.sharedMesh);
             if (_padsFilter != null && _padsFilter.sharedMesh != null) Destroy(_padsFilter.sharedMesh);
             if (_zonesFilter != null && _zonesFilter.sharedMesh != null) Destroy(_zonesFilter.sharedMesh);
-            if (_padsMat != null) Destroy(_padsMat);
-            if (_zonesMat != null) Destroy(_zonesMat);
+            if (_sharedUnlitMat != null) Destroy(_sharedUnlitMat);
         }
     }
 }
