@@ -107,7 +107,7 @@ namespace AirSketch.Tests.EditMode
                 cfg.Invoke(session, new object[]
                 {
                     null, go, null, null, map2d, null, null, null, null,
-                    null, null, null, null, null, null, realPtr
+                    null, null, null, null, null, null, realPtr, null
                 });
 
                 MethodInfo selectPtr = sessionType.GetMethod("SelectPointerForLevel");
@@ -302,7 +302,7 @@ namespace AirSketch.Tests.EditMode
                 Assert.That(cam.transform.rotation.eulerAngles.x, Is.EqualTo(90f).Within(1e-3f));
 
                 var cityView = go.AddComponent<CityView>();
-                CityData city = CityGenerator.Generate(new GenParams(new GridPos(24, 36), 1, 10f, 1, 0.15f, Vec2.Right, 0f, "dense"), 1);
+                CityData city = CityGenerator.Generate(new GenParams(new GridPos(24, 36), 1, 10f, 1, 0.15f, Vec2.Right, 0f, "organic_grid_parks"), 1);
                 cityView.Build(city);
                 var mr = go.GetComponent<MeshRenderer>();
                 Assert.That(mr.sharedMaterial, Is.Not.Null);
@@ -539,7 +539,7 @@ namespace AirSketch.Tests.EditMode
                 }
                 else
                 {
-                    city = CityGenerator.Generate(new GenParams(new GridPos(24, 36), 1, 10f, 1, 0.1f, Vec2.Right, 0f, "dense"), 1);
+                    city = CityGenerator.Generate(new GenParams(new GridPos(24, 36), 1, 10f, 1, 0.1f, Vec2.Right, 0f, "organic_grid_parks"), 1);
                     cam.orthographic = true;
                     TopDownCameraFitter.ComputeFit(city.MapSize, cam.aspect, 3f, 50f, out Vector3 cPos, out float ortho);
                     cam.orthographicSize = ortho;
@@ -600,6 +600,20 @@ namespace AirSketch.Tests.EditMode
                 Object.DestroyImmediate(drawerGo);
                 Object.DestroyImmediate(camGo);
             }
+        }
+
+        [Test]
+        public void RealMapCamera_PitchIsAtLeast60Degrees()
+        {
+            Assert.That(TopDownCameraFitter.RealMapTiltDegrees, Is.EqualTo(78f));
+            TopDownCameraFitter.FitCameraCover(
+                500f, 900f, 9f / 20f,
+                TopDownCameraFitter.RealMapDefaultFov,
+                TopDownCameraFitter.RealMapTiltDegrees,
+                new Vector3(-50f, 0f, -50f),
+                new Vector3(50f, 0f, 50f),
+                0.10f, 0.10f, out _, out Quaternion rot);
+            Assert.That(rot.eulerAngles.x, Is.GreaterThanOrEqualTo(60f));
         }
     }
 }
