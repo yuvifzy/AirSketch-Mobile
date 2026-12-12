@@ -636,7 +636,7 @@ namespace AirSketch.View
                 go.name = $"WarningMarker_{i}";
                 go.transform.SetParent(transform, false);
                 go.transform.localScale = Vector3.one * 0.65f;
-                Destroy(go.GetComponent<Collider>());
+                DestroySafe(go.GetComponent<Collider>());
                 _markerPool[i] = go;
                 _markerRenderers[i] = go.GetComponent<MeshRenderer>();
                 go.SetActive(false);
@@ -658,16 +658,16 @@ namespace AirSketch.View
             DestroyArray(_chevronObjects);
             DestroyArray(_waypointMeshes);
             DestroyArray(_waypointObjects);
-            if (_ghostMesh != null) Destroy(_ghostMesh);
-            if (_ghostObject != null) Destroy(_ghostObject);
-            if (_fingerRingMesh != null) Destroy(_fingerRingMesh);
-            if (_fingerRingObject != null) Destroy(_fingerRingObject);
-            if (_endHandleMesh != null) Destroy(_endHandleMesh);
-            if (_endHandleObject != null) Destroy(_endHandleObject);
-            if (_ribbonMat != null) Destroy(_ribbonMat);
-            if (_chevronMat != null) Destroy(_chevronMat);
-            if (_waypointMat != null) Destroy(_waypointMat);
-            if (_ghostMat != null) Destroy(_ghostMat);
+            if (_ghostMesh != null) DestroySafe(_ghostMesh);
+            if (_ghostObject != null) DestroySafe(_ghostObject);
+            if (_fingerRingMesh != null) DestroySafe(_fingerRingMesh);
+            if (_fingerRingObject != null) DestroySafe(_fingerRingObject);
+            if (_endHandleMesh != null) DestroySafe(_endHandleMesh);
+            if (_endHandleObject != null) DestroySafe(_endHandleObject);
+            if (_ribbonMat != null) DestroySafe(_ribbonMat);
+            if (_chevronMat != null) DestroySafe(_chevronMat);
+            if (_waypointMat != null) DestroySafe(_waypointMat);
+            if (_ghostMat != null) DestroySafe(_ghostMat);
         }
 
         private static void DestroyArray(UnityEngine.Object[] arr)
@@ -675,8 +675,15 @@ namespace AirSketch.View
             if (arr == null) return;
             for (int i = 0; i < arr.Length; i++)
             {
-                if (arr[i] != null) Destroy(arr[i]);
+                if (arr[i] != null) DestroySafe(arr[i]);
             }
+        }
+
+        private static void DestroySafe(UnityEngine.Object obj)
+        {
+            if (obj == null) return;
+            if (!Application.isPlaying) DestroyImmediate(obj);
+            else Destroy(obj);
         }
 
         private static Material CreateUnlitColorMaterial(Color color)
@@ -693,10 +700,10 @@ namespace AirSketch.View
         private void OnDestroy()
         {
             CleanupVisuals();
-            if (_collisionMat != null) Destroy(_collisionMat);
-            if (_zoneEdgeMat != null) Destroy(_zoneEdgeMat);
-            if (_nearMissMat != null) Destroy(_nearMissMat);
-            if (_lowBatteryMat != null) Destroy(_lowBatteryMat);
+            if (_collisionMat != null) DestroySafe(_collisionMat);
+            if (_zoneEdgeMat != null) DestroySafe(_zoneEdgeMat);
+            if (_nearMissMat != null) DestroySafe(_nearMissMat);
+            if (_lowBatteryMat != null) DestroySafe(_lowBatteryMat);
         }
     }
 }

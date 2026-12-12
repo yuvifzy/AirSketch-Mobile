@@ -506,16 +506,21 @@ namespace AirSketch.Tests.EditMode
                 cam.pixelRect = new Rect(0f, 0f, 1080f, 1920f);
                 cam.aspect = 1080f / 1920f;
 
+                var physics = new PhysicsConfig();
                 CityData city;
                 IPointerToMap pointer;
                 float cellScale = 1f;
                 Vector3 simOrigin = Vector3.zero;
+                PhysicsConfig.WeatherPreset weather;
+                float safetyMargin;
 
                 if (useRealMap)
                 {
                     string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
-                    RealMapLoadResult map = RealMapLoader.LoadRegistered(11, projectRoot, 1, new PhysicsConfig());
+                    RealMapLoadResult map = RealMapLoader.LoadRegistered(11, projectRoot, 1, physics);
                     city = map.City;
+                    weather = map.Weather;
+                    safetyMargin = physics.DroneRadius;
                     cellScale = map.CellSizeMeters;
                     simOrigin = new Vector3(-(float)map.WidthMeters * 0.5f, 0f, -(float)map.HeightMeters * 0.5f);
 
@@ -539,6 +544,8 @@ namespace AirSketch.Tests.EditMode
                 }
                 else
                 {
+                    weather = PhysicsConfig.GetPreset("clear");
+                    safetyMargin = 1.5f;
                     city = CityGenerator.Generate(new GenParams(new GridPos(24, 36), 1, 10f, 1, 0.1f, Vec2.Right, 0f, "organic_grid_parks"), 1);
                     cam.orthographic = true;
                     TopDownCameraFitter.ComputeFit(city.MapSize, cam.aspect, 3f, 50f, out Vector3 cPos, out float ortho);
@@ -553,16 +560,17 @@ namespace AirSketch.Tests.EditMode
                 drawerGo.transform.position = simOrigin;
                 drawerGo.transform.localScale = Vector3.one * cellScale;
 
-                var physics = new PhysicsConfig();
-                var weather = PhysicsConfig.GetPreset("clear");
-                var refs = ReferenceMetrics.Compute(city, physics, weather, 1.5f);
+                var refs = ReferenceMetrics.Compute(city, physics, weather, safetyMargin);
                 var drawer = drawerGo.AddComponent<PathDrawingController>();
                 drawer.Initialize(city, refs, 1.6f, physics, weather, pointer);
                 drawer.SetRealMapMode(useRealMap, cam);
 
                 DroneSpec spec = city.Drones[0];
+                Vec2 dir = (spec.Goal.Center - spec.Start.Center).Normalized;
+                Vec2 perp = new Vec2(-dir.Y, dir.X);
                 Vec2 midPt = spec.Start.Center + (spec.Goal.Center - spec.Start.Center) * 0.35f;
-                Vec2 nextPt = spec.Start.Center + (spec.Goal.Center - spec.Start.Center) * 0.70f;
+                // Offset nextPt laterally so RDP does not collapse collinear points
+                Vec2 nextPt = spec.Start.Center + (spec.Goal.Center - spec.Start.Center) * 0.70f + perp * 6f;
 
                 Vector2 startScreen = cam.WorldToScreenPoint(drawerGo.transform.TransformPoint(new Vector3(spec.Start.Center.X, 0.12f, spec.Start.Center.Y)));
                 Vector2 midScreen = cam.WorldToScreenPoint(drawerGo.transform.TransformPoint(new Vector3(midPt.X, 0.12f, midPt.Y)));
@@ -593,7 +601,9 @@ namespace AirSketch.Tests.EditMode
                 Assert.That(drawer.TryAppendStrokePoint(nextScreen - new Vector2(0f, offset)), Is.True);
                 drawer.EndStroke();
 
-                Assert.That(drawer.GetPaths()[0].Count, Is.GreaterThan(countAfterFirst));
+                IReadOnlyList<Vec2> finalPath = drawer.GetPaths()[0];
+                Assert.That(finalPath.Count, Is.GreaterThan(countAfterFirst));
+                Assert.That(Vec2.Distance(finalPath[finalPath.Count - 1], nextPt), Is.LessThan(1f));
             }
             finally
             {

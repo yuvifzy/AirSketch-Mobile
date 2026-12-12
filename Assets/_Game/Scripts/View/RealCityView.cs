@@ -81,7 +81,7 @@ namespace AirSketch.View
             for (int i = 0; i < 5; i++)
             {
                 if (_groupFilters[i].sharedMesh != null)
-                    Destroy(_groupFilters[i].sharedMesh);
+                    DestroySafe(_groupFilters[i].sharedMesh);
                 _groupFilters[i].sharedMesh = meshes[i];
 
                 _propBlock.Clear();
@@ -247,7 +247,7 @@ namespace AirSketch.View
             };
             var indices = new List<int>(6) { 0, 1, 2, 0, 2, 3 };
 
-            if (_extGroundFilter.sharedMesh != null) Destroy(_extGroundFilter.sharedMesh);
+            if (_extGroundFilter.sharedMesh != null) DestroySafe(_extGroundFilter.sharedMesh);
             _extGroundFilter.sharedMesh = BuildMesh("ExtendedGroundMesh", verts, colors, indices);
 
             _propBlock.Clear();
@@ -294,7 +294,7 @@ namespace AirSketch.View
                 }
             }
 
-            if (_padsFilter.sharedMesh != null) Destroy(_padsFilter.sharedMesh);
+            if (_padsFilter.sharedMesh != null) DestroySafe(_padsFilter.sharedMesh);
             _padsFilter.sharedMesh = BuildMesh("RealCityPadsAndBeams", verts, colors, indices);
 
             verts.Clear();
@@ -326,7 +326,7 @@ namespace AirSketch.View
                 }
             }
 
-            if (_zonesFilter.sharedMesh != null) Destroy(_zonesFilter.sharedMesh);
+            if (_zonesFilter.sharedMesh != null) DestroySafe(_zonesFilter.sharedMesh);
             _zonesFilter.sharedMesh = BuildMesh("RealCityZones", verts, colors, indices);
         }
 
@@ -375,7 +375,7 @@ namespace AirSketch.View
         private void ClearPulseRings()
         {
             for (int i = 0; i < _pulseRingGos.Count; i++)
-                if (_pulseRingGos[i] != null) Destroy(_pulseRingGos[i]);
+                if (_pulseRingGos[i] != null) DestroySafe(_pulseRingGos[i]);
             _pulseRingGos.Clear();
             _pulseRingRenderers.Clear();
             _pulseRingColors.Clear();
@@ -384,8 +384,8 @@ namespace AirSketch.View
             {
                 if (_padMarkerTransforms[i] == null) continue;
                 var mf = _padMarkerTransforms[i].GetComponent<MeshFilter>();
-                if (mf != null && mf.sharedMesh != null) Destroy(mf.sharedMesh);
-                Destroy(_padMarkerTransforms[i].gameObject);
+                if (mf != null && mf.sharedMesh != null) DestroySafe(mf.sharedMesh);
+                DestroySafe(_padMarkerTransforms[i].gameObject);
             }
             _padMarkerTransforms.Clear();
         }
@@ -505,18 +505,25 @@ namespace AirSketch.View
         private void OnDestroy()
         {
             ClearPulseRings();
-            if (_pulseRingMesh != null) Destroy(_pulseRingMesh);
+            if (_pulseRingMesh != null) DestroySafe(_pulseRingMesh);
             for (int i = 0; i < 5; i++)
             {
                 if (_groupFilters[i] != null && _groupFilters[i].sharedMesh != null)
-                    Destroy(_groupFilters[i].sharedMesh);
+                    DestroySafe(_groupFilters[i].sharedMesh);
                 if (_fallbackMats[i] != null)
-                    Destroy(_fallbackMats[i]);
+                    DestroySafe(_fallbackMats[i]);
             }
-            if (_extGroundFilter != null && _extGroundFilter.sharedMesh != null) Destroy(_extGroundFilter.sharedMesh);
-            if (_padsFilter != null && _padsFilter.sharedMesh != null) Destroy(_padsFilter.sharedMesh);
-            if (_zonesFilter != null && _zonesFilter.sharedMesh != null) Destroy(_zonesFilter.sharedMesh);
-            if (_sharedUnlitMat != null) Destroy(_sharedUnlitMat);
+            if (_extGroundFilter != null && _extGroundFilter.sharedMesh != null) DestroySafe(_extGroundFilter.sharedMesh);
+            if (_padsFilter != null && _padsFilter.sharedMesh != null) DestroySafe(_padsFilter.sharedMesh);
+            if (_zonesFilter != null && _zonesFilter.sharedMesh != null) DestroySafe(_zonesFilter.sharedMesh);
+            if (_sharedUnlitMat != null) DestroySafe(_sharedUnlitMat);
+        }
+
+        private static void DestroySafe(Object obj)
+        {
+            if (obj == null) return;
+            if (!Application.isPlaying) DestroyImmediate(obj);
+            else Destroy(obj);
         }
     }
 }
