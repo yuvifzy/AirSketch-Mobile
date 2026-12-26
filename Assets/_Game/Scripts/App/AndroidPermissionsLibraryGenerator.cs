@@ -7,14 +7,21 @@ namespace AirSketch.App
     public static class AndroidPermissionsLibraryGenerator
     {
         public const string LibraryDirectoryName = "AirSketchPermissions.androidlib";
+        public const string PackageName = "com.airsketch.permissions";
 
         private const string ManifestRelativePath = "src/main/AndroidManifest.xml";
         private const string ManifestContents =
             "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n" +
-            "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\">\n" +
+            "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\"\n" +
+            "          package=\"" + PackageName + "\">\n" +
             "    <uses-permission android:name=\"android.permission.VIBRATE\" />\n" +
             "</manifest>\n";
         private const string ProjectPropertiesContents = "android.library=true\n";
+        private const string BuildGradleContents =
+            "apply plugin: 'com.android.library'\n" +
+            "android {\n" +
+            "    namespace \"" + PackageName + "\"\n" +
+            "}\n";
 
         public static string Generate(string androidPluginsDirectory)
         {
@@ -32,6 +39,10 @@ namespace AirSketch.App
             File.WriteAllText(
                 Path.Combine(libraryDirectory, "project.properties"),
                 ProjectPropertiesContents,
+                new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            File.WriteAllText(
+                Path.Combine(libraryDirectory, "build.gradle"),
+                BuildGradleContents,
                 new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
             return libraryDirectory;
         }

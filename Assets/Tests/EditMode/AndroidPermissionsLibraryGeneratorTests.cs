@@ -35,12 +35,16 @@ namespace AirSketch.Tests.EditMode
             string manifestPath = Path.Combine(
                 libraryDirectory, "src", "main", "AndroidManifest.xml");
             string propertiesPath = Path.Combine(libraryDirectory, "project.properties");
+            string buildGradlePath = Path.Combine(libraryDirectory, "build.gradle");
             string mainManifestPath = Path.Combine(androidPluginsDirectory, "AndroidManifest.xml");
 
             Assert.That(File.Exists(manifestPath), Is.True);
             var manifest = new XmlDocument { XmlResolver = null };
             manifest.Load(manifestPath);
             Assert.That(manifest.DocumentElement.LocalName, Is.EqualTo("manifest"));
+            Assert.That(
+                manifest.DocumentElement.GetAttribute("package"),
+                Is.EqualTo(AndroidPermissionsLibraryGenerator.PackageName));
 
             int permissionElements = 0;
             foreach (XmlNode child in manifest.DocumentElement.ChildNodes)
@@ -59,6 +63,9 @@ namespace AirSketch.Tests.EditMode
             Assert.That(permissionElements, Is.EqualTo(1));
             Assert.That(File.ReadAllText(propertiesPath),
                 Is.EqualTo("android.library=true\n"));
+            Assert.That(File.Exists(buildGradlePath), Is.True);
+            Assert.That(File.ReadAllText(buildGradlePath),
+                Does.Contain("namespace \"com.airsketch.permissions\""));
             Assert.That(File.Exists(mainManifestPath), Is.False);
 
             string projectAndroidPluginsDirectory = Path.Combine(
