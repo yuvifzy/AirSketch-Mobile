@@ -7,7 +7,9 @@
     "AirSketch.Sim",
     "AirSketch.App",
     "AirSketch.View",
-    "Unity.InferenceEngine"
+    "Unity.InferenceEngine",
+    "Unity.RenderPipelines.Universal.Runtime",
+    "Unity.XR.ARFoundation"
   ],
   "includePlatforms": [
     "Editor"

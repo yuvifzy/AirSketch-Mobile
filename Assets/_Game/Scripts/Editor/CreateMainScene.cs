@@ -423,7 +423,8 @@ namespace AirSketch.Editor
             arCamera.farClipPlane = 100f;
             arCamera.enabled = false;
             cameraGo.AddComponent<ARCameraManager>();
-            cameraGo.AddComponent<ARCameraBackground>();
+            var cameraBackground = cameraGo.AddComponent<ARCameraBackground>();
+            cameraBackground.useCustomMaterial = false;
             origin.Camera = arCamera;
 
             planeManager = originGo.AddComponent<ARPlaneManager>();
@@ -1113,7 +1114,7 @@ namespace AirSketch.Editor
             ConfigureAndroidPlayerSettings();
             ConfigureAndroidPermissionsLibrary();
             ConfigureAndroidLoader();
-            ConfigureActiveRenderer();
+            EnsureARBackgroundRendererFeatures();
             ConfigureBuildScenes(scenes);
             AssetDatabase.SaveAssets();
             Debug.Log("Configured ARCore Android settings, URP camera background, and gameplay build scenes.");
@@ -1200,45 +1201,83 @@ namespace AirSketch.Editor
             return created;
         }
 
-        private static void ConfigureActiveRenderer()
+        public static void EnsureARBackgroundRendererFeatures()
         {
-            var pipeline = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
-            if (pipeline == null)
-                throw new InvalidOperationException("The active render pipeline is not a Universal Render Pipeline asset.");
+            var pipelines = new System.Collections.Generic.HashSet<UniversalRenderPipelineAsset>();
 
-            var pipelineSerialized = new SerializedObject(pipeline);
-            SerializedProperty defaultRendererIndex = pipelineSerialized.FindProperty("m_DefaultRendererIndex");
-            if (defaultRendererIndex == null)
-                throw new InvalidOperationException("The active URP asset has no default renderer index.");
+            if (GraphicsSettings.defaultRenderPipeline is UniversalRenderPipelineAsset defaultPipeline)
+                pipelines.Add(defaultPipeline);
+            if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset currentPipeline)
+                pipelines.Add(currentPipeline);
 
-            int rendererIndex = defaultRendererIndex.intValue;
-            if (rendererIndex < 0 || rendererIndex >= pipeline.rendererDataList.Length)
-                throw new InvalidOperationException("The active URP asset's default renderer index is invalid.");
+            for (int i = 0; i < QualitySettings.count; i++)
+            {
+                if (QualitySettings.GetRenderPipelineAssetAt(i) is UniversalRenderPipelineAsset qualityPipeline)
+                    pipelines.Add(qualityPipeline);
+            }
 
-            ScriptableRendererData rendererData = pipeline.rendererDataList[rendererIndex];
+            if (pipelines.Count == 0)
+                throw new InvalidOperationException("No Universal Render Pipeline assets are configured in Graphics or Quality settings.");
+
+            var processedRenderers = new System.Collections.Generic.HashSet<ScriptableRendererData>();
+            foreach (UniversalRenderPipelineAsset pipeline in pipelines)
+            {
+                ScriptableRendererData[] renderers = pipeline.rendererDataList;
+                if (renderers == null || renderers.Length == 0)
+                    throw new InvalidOperationException($"URP asset '{pipeline.name}' has no renderer data.");
+
+                bool anyRenderer = false;
+                for (int i = 0; i < renderers.Length; i++)
+                {
+                    ScriptableRendererData rendererData = renderers[i];
+                    if (rendererData == null)
+                        continue;
+
+                    anyRenderer = true;
+                    if (processedRenderers.Add(rendererData))
+                        EnsureARBackgroundRendererFeature(rendererData);
+                }
+
+                if (!anyRenderer)
+                    throw new InvalidOperationException($"URP asset '{pipeline.name}' has no assigned renderer data.");
+
+                EditorUtility.SetDirty(pipeline);
+            }
+        }
+
+        public static void EnsureARBackgroundRendererFeature(ScriptableRendererData rendererData)
+        {
             if (rendererData == null)
-                throw new InvalidOperationException("The active URP asset's default renderer data is missing.");
+                throw new ArgumentNullException(nameof(rendererData));
 
-            if (!rendererData.rendererFeatures.Exists(feature => feature is ARBackgroundRendererFeature))
+            int existingCount = 0;
+            for (int i = 0; i < rendererData.rendererFeatures.Count; i++)
+            {
+                if (rendererData.rendererFeatures[i] is ARBackgroundRendererFeature)
+                    existingCount++;
+            }
+
+            if (existingCount == 0)
             {
                 var feature = ScriptableObject.CreateInstance<ARBackgroundRendererFeature>();
                 feature.name = "AR Background Renderer Feature";
                 feature.SetActive(true);
                 feature.Create();
-                AssetDatabase.AddObjectToAsset(feature, rendererData);
+                if (AssetDatabase.Contains(rendererData))
+                    AssetDatabase.AddObjectToAsset(feature, rendererData);
                 rendererData.rendererFeatures.Add(feature);
             }
 
             var rendererSerialized = new SerializedObject(rendererData);
             SerializedProperty depthPriming = rendererSerialized.FindProperty("m_DepthPrimingMode");
-            if (depthPriming == null)
-                throw new InvalidOperationException("The active URP renderer has no depth priming setting.");
-            depthPriming.enumValueIndex = 0;
-            rendererSerialized.ApplyModifiedProperties();
+            if (depthPriming != null)
+            {
+                depthPriming.enumValueIndex = 0;
+                rendererSerialized.ApplyModifiedProperties();
+            }
 
             rendererData.SetDirty();
             EditorUtility.SetDirty(rendererData);
-            EditorUtility.SetDirty(pipeline);
         }
 
         private static EditorBuildSettingsScene[] GetGameplayScenes()
