@@ -8,6 +8,7 @@ namespace AirSketch.App
     {
         public const string LibraryDirectoryName = "AirSketchPermissions.androidlib";
         public const string PackageName = "com.airsketch.permissions";
+        public const int CompileSdk = 36;
 
         private const string ManifestRelativePath = "src/main/AndroidManifest.xml";
         private const string ManifestContents =
@@ -17,10 +18,11 @@ namespace AirSketch.App
             "    <uses-permission android:name=\"android.permission.VIBRATE\" />\n" +
             "</manifest>\n";
         private const string ProjectPropertiesContents = "android.library=true\n";
-        private const string BuildGradleContents =
+        private static readonly string BuildGradleContents =
             "apply plugin: 'com.android.library'\n" +
             "android {\n" +
             "    namespace \"" + PackageName + "\"\n" +
+            "    compileSdk " + CompileSdk + "\n" +
             "}\n";
 
         public static string Generate(string androidPluginsDirectory)

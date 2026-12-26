@@ -64,8 +64,11 @@ namespace AirSketch.Tests.EditMode
             Assert.That(File.ReadAllText(propertiesPath),
                 Is.EqualTo("android.library=true\n"));
             Assert.That(File.Exists(buildGradlePath), Is.True);
-            Assert.That(File.ReadAllText(buildGradlePath),
+            string buildGradleContents = File.ReadAllText(buildGradlePath);
+            Assert.That(buildGradleContents,
                 Does.Contain("namespace \"com.airsketch.permissions\""));
+            Assert.That(buildGradleContents,
+                Does.Contain($"compileSdk {AndroidPermissionsLibraryGenerator.CompileSdk}"));
             Assert.That(File.Exists(mainManifestPath), Is.False);
 
             string projectAndroidPluginsDirectory = Path.Combine(
