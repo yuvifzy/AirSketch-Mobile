@@ -632,11 +632,9 @@ namespace AirSketch.View
 
             for (int i = 0; i < MarkerPoolSize; i++)
             {
-                var go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                go.name = $"WarningMarker_{i}";
+                var go = ProceduralPrimitiveHelper.CreateSphere($"WarningMarker_{i}");
                 go.transform.SetParent(transform, false);
                 go.transform.localScale = Vector3.one * 0.65f;
-                DestroySafe(go.GetComponent<Collider>());
                 _markerPool[i] = go;
                 _markerRenderers[i] = go.GetComponent<MeshRenderer>();
                 go.SetActive(false);
